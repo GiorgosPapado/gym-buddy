@@ -1,3 +1,4 @@
+import './support/el.js';
 // Pins the core-group animations (floor contact, planted-limb drift, timing) on every avatar, cuffs off and on,
 // plus the supine-heel-tap 90-degree knee and the dead-bug cuff arm-reach change. Needs the GLB/body assets.
 // Run: node --test tests/anim-core.test.js

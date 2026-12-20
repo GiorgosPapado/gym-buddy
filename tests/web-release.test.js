@@ -1,3 +1,4 @@
+import './support/el.js';
 // Web/PWA release checks: routine of the day, workout safety text, avatar error messages, service worker and CSP.
 // Run: node --test tests/web-release.test.js
 import test from 'node:test';
@@ -9,6 +10,7 @@ import { workoutSafety } from '../src/ui/cuffs-ui.js';
 import { ROUTINES } from '../src/data/routines.js';
 import { EXERCISES } from '../src/data/exercises/index.js';
 import { CUFF_SAFETY, CUFF_ACL } from '../src/data/cuffs.js';
+import { t } from '../src/i18n/index.js';
 import { avatarErrorMessage, avatarFallback, MSG_AVATAR_ERROR, MSG_AVATAR_NONE, MSG_SELF_ERROR } from '../src/viewer3d.js';
 import { injectAssets } from '../scripts/sw-precache.js';
 
@@ -33,9 +35,9 @@ test('a failed coach falls back to the default self once, then to no coach', () 
   assert.equal(avatarFallback('self', saved), 'self');
   assert.equal(avatarFallback('self', { self: null }), null);
   assert.equal(avatarFallback('self'), null);
-  assert.equal(avatarErrorMessage('custom', {}), MSG_AVATAR_ERROR);
-  assert.equal(avatarErrorMessage('self', saved), MSG_SELF_ERROR);
-  assert.equal(avatarErrorMessage('self', {}), MSG_AVATAR_NONE);
+  assert.equal(avatarErrorMessage('custom', {}), t(MSG_AVATAR_ERROR));
+  assert.equal(avatarErrorMessage('self', saved), t(MSG_SELF_ERROR));
+  assert.equal(avatarErrorMessage('self', {}), t(MSG_AVATAR_NONE));
   // the default coach failing is usually a failed download, not an incompatible skeleton
   assert.doesNotMatch(avatarErrorMessage('self'), /σκελετός/);
 });

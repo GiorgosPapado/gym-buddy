@@ -1,3 +1,4 @@
+import './support/el.js';
 /**
  * Pins the pure cuff-UI helpers in src/ui/cuffs-ui.js: off by default, per-exercise memory, hidden/ignored for exercises
  * without cuffs, viewer options, Greek section content, and the equipment chip short label.

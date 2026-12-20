@@ -1,3 +1,4 @@
+import './support/el.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildPlan, initState, reduce, summarize, target } from '../src/ui/workout-engine.js';

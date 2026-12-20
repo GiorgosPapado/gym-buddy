@@ -1,5 +1,6 @@
 // Pure helpers for the cuff-weights UI (no DOM, no store import: prefs are injected). Node-testable.
 // The toggle is per exercise, OFF by default and never turned on by a routine. No load/kg is tracked in history.
+import { t } from '../i18n/index.js';
 import { CUFF, CUFF_SAFETY, CUFF_ACL, CUFF_HEAVY, CUFF_PROGRESS, CUFF_DISCLAIMER, CUFF_POSITIONS } from '../data/cuffs.js';
 
 /** Stored in the per-exercise prefs (`gb:prefs`) under its own key, so it never clashes with the demo-source pref. */
@@ -31,26 +32,25 @@ export function initialCuffState(plan, { inherit = false, getPref = () => false 
   return m;
 }
 
-export const LIMBS = { ankles: 'Στους αστραγάλους', wrists: 'Στους καρπούς' };
-export const cuffLimbs = (ex) => LIMBS[ex && ex.cuffsOn] || '';
-/** "Στους αστραγάλους, 2 κιλά το καθένα" */
-export const cuffLoadText = (ex) => `${cuffLimbs(ex)}, ${CUFF.kg} κιλά το καθένα`;
+export const cuffLimbs = (ex) => (hasCuffs(ex) ? t(`cuffs.${ex.cuffsOn}`) : '');
+/** "On the ankles, 2 kg each" in the active language. */
+export const cuffLoadText = (ex) => t('cuffs.load', { limbs: cuffLimbs(ex), kg: CUFF.kg });
 
-/** Tag for the detail section: 'Ξεκίνα' (starter) or 'Προσοχή' (caution), else null. */
+/** Tag for the detail section: starter or caution, else null. */
 export function cuffTag(ex) {
   if (!hasCuffs(ex)) return null;
-  if (ex.cuffStarter) return { kind: 'starter', text: 'Ξεκίνα', title: 'Για αρχή' };
-  if (ex.cuffFlag === 'caution') return { kind: 'caution', text: 'Προσοχή', title: 'Προσοχή: ξεκίνα χωρίς βαράκια' };
+  if (ex.cuffStarter) return { kind: 'starter', text: t('cuffs.starter'), title: t('cuffs.starterTitle') };
+  if (ex.cuffFlag === 'caution') return { kind: 'caution', text: t('cuffs.caution'), title: t('cuffs.cautionTitle') };
   return null;
 }
 
-/** Safety lines for the "Βαράκια" section, in display order, without duplicates. */
+/** Safety lines for the cuffs section, in display order, without duplicates. */
 export function cuffSafetyLines(ex) {
   if (!hasCuffs(ex)) return [];
   const lines = [CUFF_SAFETY];
   if (ex.cuffsOn === 'ankles') lines.push(CUFF_ACL);
   if (ex.cuffCaution) lines.push(ex.cuffCaution);
-  if ((ex.safety || '').includes(CUFF_HEAVY)) lines.push(CUFF_HEAVY);
+  if (CUFF_HEAVY && (ex.safety || '').includes(CUFF_HEAVY)) lines.push(CUFF_HEAVY);
   return [...new Set(lines)];
 }
 
@@ -62,7 +62,7 @@ export function plainSafety(ex) {
   return s.replace(/\s{2,}/g, ' ').trim();
 }
 
-/** Everything the "Βαράκια" detail section shows, or null for exercises without cuffs. */
+/** Everything the cuffs detail section shows, or null for exercises without cuffs. */
 export function cuffSection(ex) {
   if (!hasCuffs(ex)) return null;
   return { load: cuffLoadText(ex), tag: cuffTag(ex), safety: cuffSafetyLines(ex), progress: CUFF_PROGRESS, disclaimer: CUFF_DISCLAIMER };

@@ -1,8 +1,8 @@
 {
-  "name": "Gym Buddy – Ο προπονητής σου",
+  "name": "Gym Buddy – Your personal coach",
   "short_name": "Gym Buddy",
-  "description": "Προσωπική προπόνηση με τρισδιάστατο προπονητή που δείχνει κάθε άσκηση.",
-  "lang": "el",
+  "description": "Personal workouts with a 3D coach who demonstrates every exercise.",
+  "lang": "en",
   "dir": "ltr",
   "start_url": "./",
   "scope": "./",

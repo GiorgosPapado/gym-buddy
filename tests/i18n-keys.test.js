@@ -1,3 +1,4 @@
+import './support/el.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getBundle, loadLocale, safetyEntries, isBeta, isReviewed } from '../src/i18n/index.js';
@@ -51,7 +52,7 @@ test('every locale bundle loads and has the four sections', async () => {
 });
 
 // English becomes the complete source in A3: these stay `todo` until then, then become hard assertions.
-for (const id of ['el', 'es', 'de']) {
+for (const id of ['el', 'es', 'de', 'sr']) {
   test(`${id} has every key of en with matching arrays and placeholders`, { todo: 'enabled in A3 when the English source text lands' }, async () => {
     await loadLocale(id);
     const problems = compareBundles(getBundle('en'), getBundle(id));
@@ -60,12 +61,13 @@ for (const id of ['el', 'es', 'de']) {
   });
 }
 
-test('es and de show "(beta)" until their safety text is reviewed against the current en hash', () => {
+test('es, de and sr show "(beta)" until their safety text is reviewed against the current en hash', () => {
   assert.equal(isBeta('es'), true);
   assert.equal(isBeta('de'), true);
+  assert.equal(isBeta('sr'), true);
   assert.equal(isBeta('el'), false);
   assert.equal(isBeta('en'), false);
-  assert.deepEqual(LOCALES.filter((l) => isBeta(l.id)).map((l) => l.id), ['es', 'de']);
+  assert.deepEqual(LOCALES.filter((l) => isBeta(l.id)).map((l) => l.id), ['es', 'de', 'sr']);
 });
 
 test('the review ledger only clears beta when every en safety key has the current hash', () => {

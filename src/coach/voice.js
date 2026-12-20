@@ -1,7 +1,11 @@
-// Speech wrapper, Greek only: speechSynthesis on the web, the Capacitor TTS plugin inside the Android app. Priorities: 0 low (dropped if busy), 1 normal (queued, stale dropped), 2 interrupt.
-import { countText, makeCueRotator } from './voice-text.js';
+// Speech wrapper: speechSynthesis on the web, the Capacitor TTS plugin inside the Android app. Priorities: 0 low (dropped if busy), 1 normal (queued, stale dropped), 2 interrupt.
+// The language is configurable (setLanguage). Only voices of that language are ever used: when the device has none,
+// nothing is spoken (the host shows captions only) rather than reading text with a wrong-language voice.
+import { countText, makeCueRotator, setPhraseLocale, voiceLabel } from './voice-text.js';
+import { speechLang } from '../i18n/phrases/index.js';
 
-const LANG = 'el-GR';
+let LANG = 'el-GR';        // BCP-47 tag of the coach language (see SPEECH_LANG)
+let langNative = null;     // null = not checked yet, true/false = LANG supported by the phone's TTS engine
 let cfg = { enabled: true, voiceURI: '', rate: 1 };
 let voices = [];
 let unlocked = false;
@@ -10,7 +14,7 @@ let speaking = false;
 let token = 0; // identifies the utterance in flight; late callbacks of a cancelled one are ignored
 const rotators = new Map();
 const NOT_FAILURES = ['canceled', 'interrupted', 'not-allowed'];
-// Web engines can accept an utterance and stay silent (no Greek voice): only audible speech may hold the countdown.
+// Web engines can accept an utterance and stay silent (no voice of the language): only audible speech may hold the countdown.
 export const START_LIMIT_MS = 2500;
 let started = false; // the utterance in flight reported onstart
 let spokenAt = 0;
@@ -18,9 +22,8 @@ let abortTest = null; // settles a testSpeak() whose utterance gets cancelled
 
 // ---- Backends, chosen at call time. web: window.speechSynthesis. native: Capacitor TTS plugin (Android WebView has no speechSynthesis).
 let nativePlugin = null;   // set by initNative() / setNativePlugin()
-let greekNative = null;    // null = not checked yet, true/false = el-GR supported by the phone's TTS engine
 let nativeLoading = null;
-let nativeVoice = null;    // index (into getSupportedVoices) of the offline el-GR voice, or null = engine default
+let nativeVoice = null;    // index (into getSupportedVoices) of the offline voice of LANG, or null = engine default
 let nativeList = [];       // the full getSupportedVoices() list: the plugin's `voice` option is an index into it
 const badVoices = new Map(); // voiceURI of a chosen native voice that failed -> when
 const BAD_VOICE_MS = 60000;
@@ -55,7 +58,7 @@ const webBackend = () => {
       const u = new SpeechSynthesisUtterance(text);
       const v = pickVoice();
       u.lang = LANG;
-      if (v) { u.voice = v; u.lang = v.lang; }
+      if (v) { u.voice = v; u.lang = v.lang; } // pickVoice() only returns voices of LANG
       u.rate = rate || 1;
       const mine = token;
       u.onstart = () => { if (mine === token) started = true; };
@@ -74,39 +77,48 @@ function backend() { return nativeBackend() || webBackend(); }
 export function isNative() { return !!nativePlugin; }
 
 function isNativePlatform() { try { return !!(globalThis.Capacitor && globalThis.Capacitor.isNativePlatform && globalThis.Capacitor.isNativePlatform()); } catch { return false; } }
-// Test hook and loader: install the native plugin and check el-GR support. Resolves when the check is done.
+// Test hook and loader: install the native plugin and check support for the coach language. Resolves when the check is done.
 export async function setNativePlugin(plugin) {
   resetQueue(); guardUntil = 0; // a new engine starts with a clean queue
   failed = null; noticed = false;
-  nativePlugin = plugin || null; greekNative = null; nativeVoice = null; nativeList = []; badVoices.clear();
-  if (!plugin) return;
-  try { greekNative = !!(await plugin.isLanguageSupported({ lang: LANG })).supported; } catch { greekNative = false; }
-  if (greekNative) await refreshNativeVoices();
+  nativePlugin = plugin || null;
+  await checkNativeLanguage();
 }
-// Network voices (e.g. el-gr-x-vfz-server) fail without internet: prefer a local el-GR voice when the phone has one.
+async function checkNativeLanguage() {
+  langNative = null; nativeVoice = null; nativeList = []; badVoices.clear();
+  const plugin = nativePlugin;
+  if (!plugin) return;
+  const lang = LANG;
+  let ok;
+  try { ok = !!(await plugin.isLanguageSupported({ lang })).supported; } catch { ok = false; }
+  if (plugin !== nativePlugin || lang !== LANG) return; // the engine or the language changed meanwhile: that check wins
+  langNative = ok;
+  if (ok) await refreshNativeVoices();
+}
+// Network voices (e.g. el-gr-x-vfz-server) fail without internet: prefer a local voice of the language when the phone has one.
 const isNetworkVoice = (v) => v.localService === false || /network|[-_]server/i.test(`${v.name || ''} ${v.voiceURI || ''}`);
 const needsNetwork = (v) => v.localService === false || isNetworkVoice(v);
 async function refreshNativeVoices() {
-  if (!nativePlugin || !greekNative) return;
+  if (!nativePlugin || !langNative) return;
   try { nativeList = (await nativePlugin.getSupportedVoices()).voices || []; } catch { nativeList = []; }
-  const i = nativeList.findIndex((v) => isGreek(v) && !needsNetwork(v));
+  const i = nativeList.findIndex((v) => isLangVoice(v) && !needsNetwork(v));
   nativeVoice = i >= 0 ? i : null;
 }
-/** The el-GR voices of the phone, offline first. `voiceURI` is the stable id to persist; `index` is resolved at runtime. */
-function greekNativeVoices() {
+/** The voices of the phone in the coach language, offline first. `voiceURI` is the stable id to persist; `index` is resolved at runtime. */
+function nativeVoices() {
   return nativeList
     .map((v, index) => ({ v, index }))
-    .filter(({ v }) => isGreek(v) && (v.voiceURI || v.name))
+    .filter(({ v }) => isLangVoice(v) && (v.voiceURI || v.name))
     .sort((a, b) => needsNetwork(a.v) - needsNetwork(b.v))
     .map(({ v, index }, n) => ({
-      name: `Φωνή ${n + 1} (${needsNetwork(v) ? 'χρειάζεται internet' : 'χωρίς internet'})`,
+      name: voiceLabel(n + 1, needsNetwork(v)),
       lang: v.lang, voiceURI: v.voiceURI || v.name, network: needsNetwork(v), index,
     }));
 }
 /** The voice chosen in Settings, or null when none is chosen, it is gone or it failed recently. */
 function chosenNativeVoice() {
   if (!cfg.voiceURI || Date.now() - (badVoices.get(cfg.voiceURI) || -Infinity) < BAD_VOICE_MS) return null;
-  return greekNativeVoices().find((v) => v.voiceURI === cfg.voiceURI) || null;
+  return nativeVoices().find((v) => v.voiceURI === cfg.voiceURI) || null;
 }
 export function initNative() {
   if (nativeLoading || nativePlugin || !isNativePlatform()) return nativeLoading;
@@ -118,8 +130,8 @@ export function initNative() {
 
 function loadVoices() {
   if (nativePlugin) {
-    if (!greekNative) return [];
-    const list = greekNativeVoices();
+    if (!langNative) return [];
+    const list = nativeVoices();
     return list.length ? list : [{ name: 'Android TTS', lang: LANG, voiceURI: '', default: true }];
   }
   const synth = webSynth();
@@ -135,14 +147,36 @@ loadVoices();
 
 export function configure(c) { initNative(); cfg = { ...cfg, ...c }; if (!cfg.enabled) cancel(); }
 export function getVoices() { return loadVoices(); }
-export const isGreek = (v) => /^el([-_]|$)/i.test(v.lang || '');
-export function hasGreekVoice() {
-  if (nativePlugin) return greekNative === true;
-  return (voices.length ? voices : loadVoices()).some(isGreek);
+const primary = (tag) => String(tag || '').toLowerCase().split(/[-_]/)[0];
+/** True when the voice speaks the coach language (same primary language subtag; a regional variant is fine, another language never). */
+export const isLangVoice = (v) => !!v && primary(v.lang) !== '' && primary(v.lang) === primary(LANG);
+export const isGreek = (v) => /^el([-_]|$)/i.test((v && v.lang) || '');
+/** True when the device has a voice for the coach language (native: the engine supports it). Unknown yet counts as false. */
+export function hasVoice() {
+  if (nativePlugin) return langNative === true;
+  return (voices.length ? voices : loadVoices()).some(isLangVoice);
+}
+export const hasGreekVoice = hasVoice;
+/** The BCP-47 tag of the coach language. */
+export const getLanguage = () => LANG;
+/**
+ * Sets the coach language by locale id ('en', 'es', 'de', 'el', 'sr'): speech language, device voice and phrase set.
+ * Resolves when the native engine has been asked whether it supports the language.
+ */
+export function setLanguage(localeId) {
+  const tag = speechLang(localeId);
+  setPhraseLocale(localeId);
+  if (tag === LANG) return Promise.resolve();
+  LANG = tag;
+  resetQueue(); guardUntil = 0; failed = null; noticed = false;
+  const b = backend(); if (b) b.stop();
+  started = false;
+  voices = [];
+  return checkNativeLanguage();
 }
 export function listVoices(cb) {
   initNative();
-  // Native: wait for the el-GR support check, then report one synthetic voice (or none).
+  // Native: wait for the language support check, then report one synthetic voice (or none).
   if (nativeLoading || nativePlugin) { Promise.resolve(nativeLoading).then(refreshNativeVoices).then(() => cb(loadVoices())); return; }
   // Android: empty until 'voiceschanged'; poll briefly as a fallback.
   let tries = 0;
@@ -154,8 +188,8 @@ export function listVoices(cb) {
 export function pickVoice() {
   if (nativePlugin) return null;
   const v = voices.length ? voices : loadVoices();
-  const greek = v.filter(isGreek); // a voice of another language saved by an older version is ignored
-  return greek.find((x) => x.voiceURI === cfg.voiceURI) || greek.find((x) => x.default) || greek[0] || null;
+  const mine = v.filter(isLangVoice); // a voice of another language (saved earlier, or by a previous language) is ignored
+  return mine.find((x) => x.voiceURI === cfg.voiceURI) || mine.find((x) => x.default) || mine[0] || null;
 }
 export function unlock() {
   initNative();
@@ -196,11 +230,11 @@ function guardActive() {
 /** True when nothing tells us the web utterance in flight can be heard. */
 function silent() {
   if (nativePlugin || started) return false;
-  return (voices.length > 0 && !voices.some(isGreek)) || Date.now() - spokenAt > START_LIMIT_MS;
+  return (voices.length > 0 && !voices.some(isLangVoice)) || Date.now() - spokenAt > START_LIMIT_MS;
 }
 /** True while the countdown should wait for speech. */
 export function isGuarding() { return guardActive() && !silent(); }
-// Failure state (native engine rejected speak, typically the Greek network voice while offline). While failed, say()
+// Failure state (native engine rejected speak, typically a network voice while offline). While failed, say()
 // is dropped except one retry per cooldown, so turning Wi-Fi on works without a restart and the plugin is not spammed.
 export const FAIL_COOLDOWN_MS = 10000;
 let failed = null;       // { reason, at } | null
@@ -216,7 +250,9 @@ function recordFailure(err, notify = true) {
   return reason;
 }
 const cooling = () => !!failed && Date.now() - failed.at < FAIL_COOLDOWN_MS;
-const canSpeak = () => backend() && cfg.enabled && !(nativePlugin && greekNative === false) && !cooling();
+// No voice for the language (native: unsupported or not yet checked; web: voices loaded and none matches): captions only.
+const noVoice = () => (nativePlugin ? langNative !== true : voices.length > 0 && !voices.some(isLangVoice));
+const canSpeak = () => backend() && cfg.enabled && !noVoice() && !cooling();
 /** Speak these lines in full after the sentence already being spoken (a number being counted is cut). */
 export function announce(texts) {
   const list = (texts || []).filter(Boolean);
@@ -266,7 +302,7 @@ export function testSpeak(text) {
     const b = backend();
     if (!b) return resolve({ ok: false, reason: 'no speech engine' });
     if (!cfg.enabled) return resolve({ ok: false, reason: 'voice off' });
-    if (nativePlugin && greekNative === false) return resolve({ ok: false, reason: 'no Greek voice' });
+    if (noVoice()) return resolve({ ok: false, reason: 'no voice' });
     guardUntil = 0; stopAll();
     badVoices.clear(); // the user asks to try the chosen voice now
     speaking = true; curKind = 'say';

@@ -1,7 +1,7 @@
 // localStorage (settings/history/favorites) + IndexedDB blob store (media, avatar, selfAvatar). Everything is failure-safe.
 import { normalizeLook } from './body/preset-catalog.js';
 import { detectLocale, isLocale } from './i18n/locales.js';
-const K = { settings: 'gb:settings', history: 'gb:history', favs: 'gb:favs', prefs: 'gb:prefs' };
+const K = { settings: 'gb:settings', history: 'gb:history', favs: 'gb:favs', prefs: 'gb:prefs', habit: 'gb:habit', programme: 'gb:programme' };
 
 export const DEFAULT_SETTINGS = { voiceOn: true, voiceURI: '', voiceRate: 1, avatar: 'self', speed: 1, units: 'kg', locale: 'en' };
 /** Demo playback speeds offered in the UI (slower and faster than normal). */
@@ -12,7 +12,14 @@ export const AVATAR_KINDS = ['self', 'custom'];
 function read(key, fallback) {
   try { const v = localStorage.getItem(key); return v == null ? fallback : JSON.parse(v); } catch { return fallback; }
 }
-function write(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); return true; } catch { return false; } }
+// A fresh install that stores a pref, favourite or history entry before the first getSettings() must still count as
+// fresh (and not as an existing Greek user): the first write of any other key decides freshness by saving the settings first.
+function write(key, val) {
+  try {
+    if (key !== K.settings && localStorage.getItem(K.settings) == null) getSettings();
+    localStorage.setItem(key, JSON.stringify(val)); return true;
+  } catch { return false; }
+}
 
 // v3 removed the bundled model coaches: a saved id of one of them moves to 'self' once. A custom upload is kept.
 // v4 added `locale`: anyone with saved data keeps Greek (the only language before v4); a fresh install gets the device language, else English.
@@ -58,6 +65,13 @@ export function toggleFavorite(id) {
 /** Per-exercise small prefs (e.g. demo source). */
 export const getPref = (exId, def = null) => (read(K.prefs, {})[exId] ?? def);
 export function setPref(exId, val) { const p = read(K.prefs, {}); p[exId] = val; write(K.prefs, p); }
+
+/** Habit settings, e.g. { weeklyGoal } (sessions per week, 1-7; the habit logic clamps it). */
+export const getHabit = () => { const h = read(K.habit, {}); return h && typeof h === 'object' && !Array.isArray(h) ? h : {}; };
+export function setHabit(patch) { const h = { ...getHabit(), ...patch }; write(K.habit, h); return h; }
+/** The active programme: { id, startedAt } or null. */
+export const getProgramme = () => { const p = read(K.programme, null); return p && typeof p === 'object' && typeof p.id === 'string' ? p : null; };
+export function setProgramme(p) { if (p == null) { try { localStorage.removeItem(K.programme); } catch {} return null; } const v = { id: p.id, startedAt: p.startedAt ?? Date.now() }; write(K.programme, v); return v; }
 
 /** Consecutive-week streak (weeks starting Monday) ending this or last week. */
 export function weeklyStreak(history = getHistory(), now = Date.now()) {

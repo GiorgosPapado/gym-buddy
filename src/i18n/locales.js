@@ -7,6 +7,8 @@ export const LOCALES = [
   { id: 'es', tts: 'es-ES', native: 'Español', status: 'beta' },
   { id: 'de', tts: 'de-DE', native: 'Deutsch', status: 'beta' },
   { id: 'el', tts: 'el-GR', native: 'Ελληνικά', status: 'stable' },
+  // Serbian is written in Latin script. Speech voices for sr are scarce, so the coach may stay silent on some devices.
+  { id: 'sr', tts: 'sr-RS', native: 'Srpski', status: 'beta' },
 ];
 
 export const LOCALE_IDS = LOCALES.map((l) => l.id);

@@ -1,25 +1,26 @@
-// Parameter schema of the parametric body (Greek labels for the creator UI).
+// Parameter schema of the parametric body. `label` is a getter that reads the active language (creator.params.<id>).
 // `gender`..`height` drive MakeHuman's macro targets; the rest are measure targets (-1 = smaller, +1 = larger).
+import { t } from '../i18n/index.js';
 
 export const PARAMS = [
-  { id: 'gender', label: 'Φύλο (0 γυναίκα, 1 άνδρας)', min: 0, max: 1, step: 0.01, default: 1, group: 'body' },
-  { id: 'age', label: 'Ηλικία (έτη)', min: 20, max: 70, step: 1, default: 30, group: 'body' },
-  { id: 'height', label: 'Ύψος (εκ.)', min: 145, max: 205, step: 1, default: 176, group: 'body' },
-  { id: 'weight', label: 'Βάρος', min: 0, max: 1, step: 0.01, default: 0.5, group: 'body' },
-  { id: 'muscle', label: 'Μυϊκότητα', min: 0, max: 1, step: 0.01, default: 0.5, group: 'body' },
-  { id: 'proportions', label: 'Αναλογίες σώματος', min: 0, max: 1, step: 0.01, default: 0.5, group: 'proportions' },
-  { id: 'shoulders', label: 'Πλάτος ώμων', min: -1, max: 1, step: 0.01, default: 0, group: 'proportions' },
-  { id: 'chest', label: 'Περίμετρος στήθους', min: -1, max: 1, step: 0.01, default: 0, group: 'proportions' },
-  { id: 'waist', label: 'Περίμετρος μέσης', min: -1, max: 1, step: 0.01, default: 0, group: 'proportions' },
-  { id: 'hips', label: 'Περίμετρος γοφών', min: -1, max: 1, step: 0.01, default: 0, group: 'proportions' },
-  { id: 'torsoLength', label: 'Μήκος κορμού', min: -1, max: 1, step: 0.01, default: 0, group: 'proportions' },
-  { id: 'neck', label: 'Περίμετρος λαιμού', min: -1, max: 1, step: 0.01, default: 0, group: 'proportions' },
-  { id: 'upperArm', label: 'Περίμετρος βραχίονα', min: -1, max: 1, step: 0.01, default: 0, group: 'proportions' },
-  { id: 'armLength', label: 'Μήκος χεριών', min: -1, max: 1, step: 0.01, default: 0, group: 'proportions' },
-  { id: 'thigh', label: 'Περίμετρος μηρού', min: -1, max: 1, step: 0.01, default: 0, group: 'proportions' },
-  { id: 'calf', label: 'Περίμετρος γάμπας', min: -1, max: 1, step: 0.01, default: 0, group: 'proportions' },
-  { id: 'legLength', label: 'Μήκος ποδιών', min: -1, max: 1, step: 0.01, default: 0, group: 'proportions' },
-];
+  { id: 'gender', min: 0, max: 1, step: 0.01, default: 1, group: 'body' },
+  { id: 'age', min: 20, max: 70, step: 1, default: 30, group: 'body' },
+  { id: 'height', min: 145, max: 205, step: 1, default: 176, group: 'body' },
+  { id: 'weight', min: 0, max: 1, step: 0.01, default: 0.5, group: 'body' },
+  { id: 'muscle', min: 0, max: 1, step: 0.01, default: 0.5, group: 'body' },
+  { id: 'proportions', min: 0, max: 1, step: 0.01, default: 0.5, group: 'proportions' },
+  { id: 'shoulders', min: -1, max: 1, step: 0.01, default: 0, group: 'proportions' },
+  { id: 'chest', min: -1, max: 1, step: 0.01, default: 0, group: 'proportions' },
+  { id: 'waist', min: -1, max: 1, step: 0.01, default: 0, group: 'proportions' },
+  { id: 'hips', min: -1, max: 1, step: 0.01, default: 0, group: 'proportions' },
+  { id: 'torsoLength', min: -1, max: 1, step: 0.01, default: 0, group: 'proportions' },
+  { id: 'neck', min: -1, max: 1, step: 0.01, default: 0, group: 'proportions' },
+  { id: 'upperArm', min: -1, max: 1, step: 0.01, default: 0, group: 'proportions' },
+  { id: 'armLength', min: -1, max: 1, step: 0.01, default: 0, group: 'proportions' },
+  { id: 'thigh', min: -1, max: 1, step: 0.01, default: 0, group: 'proportions' },
+  { id: 'calf', min: -1, max: 1, step: 0.01, default: 0, group: 'proportions' },
+  { id: 'legLength', min: -1, max: 1, step: 0.01, default: 0, group: 'proportions' },
+].map((p) => Object.defineProperty({ ...p }, 'label', { get: () => t(`creator.params.${p.id}`), enumerable: true }));
 
 const BY_ID = new Map(PARAMS.map((p) => [p.id, p]));
 

@@ -64,3 +64,11 @@ test('an unsupported locale in a patch is ignored', () => {
   install({ 'gb:settings': JSON.stringify({ v: 4, locale: 'el' }) });
   assert.equal(setSettings({ locale: 'xx' }).locale, 'el');
 });
+
+test('a fresh install that stores a pref before the first getSettings() still counts as fresh', async () => {
+  const { setPref } = await import('../src/store.js');
+  install();
+  setLanguages(['es-ES']);
+  setPref('squat', 'clip');
+  assert.equal(getSettings().locale, 'es');
+});

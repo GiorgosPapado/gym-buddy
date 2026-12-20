@@ -1,20 +1,21 @@
 // i18n core: active locale, text bundles, t(), plural, dates. No DOM or network access at import time.
 // Bundle shape: { ui: {nested strings}, content: {areas, equipment, muscles, safety, cuff}, routines: {routines}, exercises: {id: text} }.
-// Bundled eagerly: en (source) and el (existing users keep Greek). es and de load on demand.
+// Bundled eagerly: en (source). el (existing users keep Greek), es, de and sr load on demand, so the main chunk stays small.
 import { LOCALES, SOURCE, isLocale, detectLocale } from './locales.js';
 import { REVIEWED, hashText } from './review.js';
 import en from './locales/en/index.js';
-import el from './locales/el/index.js';
 
 export { LOCALES, SOURCE, detectLocale };
 
-const bundles = new Map([['en', en], ['el', el]]);
+const bundles = new Map([['en', en]]);
 const loaders = {
+  el: () => import('./locales/el/index.js'),
   es: () => import('./locales/es/index.js'),
   de: () => import('./locales/de/index.js'),
+  sr: () => import('./locales/sr/index.js'),
 };
 
-// Greek stays the default until the UI phase wires the saved setting (settings.locale) into setLocale().
+// Greek until the app applies the saved setting (settings.locale) at startup through setLocale().
 let current = 'el';
 const listeners = new Set();
 let version = 0; // bumped when bundles change, so localise caches can invalidate
@@ -28,12 +29,14 @@ export const getBundle = (id) => bundles.get(id) || null;
 
 /** Loads a locale's bundle (no-op for bundled ones). Returns the bundle. */
 export async function loadLocale(id) {
-  if (bundles.has(id)) return bundles.get(id);
-  if (!loaders[id]) throw new Error(`Unknown locale: ${id}`);
-  const mod = await loaders[id]();
-  bundles.set(id, mod.default);
-  version += 1;
-  return mod.default;
+  if (!bundles.has(id) && !loaders[id]) throw new Error(`Unknown locale: ${id}`);
+  const need = [id, LEGACY_FALLBACK].filter((x) => !bundles.has(x) && loaders[x]);
+  if (need.length) {
+    const mods = await Promise.all(need.map((x) => loaders[x]()));
+    need.forEach((x, i) => bundles.set(x, mods[i].default));
+    version += 1;
+  }
+  return bundles.get(id);
 }
 
 /** Registers (or replaces) a bundle directly. Used by tests with stub locales and by build-time packs. */
@@ -42,13 +45,19 @@ export function registerBundle(id, bundle) {
   version += 1;
 }
 
+let latest = 0;
+/** Switches the active language. The last call wins: an older, slower call does not overwrite a newer one. */
 export function setLocale(id) {
   if (!isLocale(id) && !bundles.has(id)) return Promise.reject(new Error(`Unknown locale: ${id}`));
+  const ticket = ++latest;
   return loadLocale(id).then(() => {
+    if (ticket !== latest) return current;
     current = id;
     version += 1;
     if (typeof document !== 'undefined' && document.documentElement) document.documentElement.lang = id;
-    for (const fn of [...listeners]) fn(id);
+    for (const fn of [...listeners]) {
+      try { fn(id); } catch (err) { console.error('[i18n] locale listener failed', err); } // one failing listener must not leave the rest half-updated
+    }
     return id;
   });
 }
@@ -70,8 +79,12 @@ export function warnMissing(locale, key) {
 
 const dig = (obj, path) => path.split('.').reduce((o, k) => (o && typeof o === 'object' ? o[k] : undefined), obj);
 
-/** Fallback chain of bundles for a locale: the locale itself, then the source language. */
-export const chain = (locale = current) => [bundles.get(locale), bundles.get(SOURCE)].filter((b, i, a) => b && a.indexOf(b) === i);
+// Until the English text is complete (phase A3), Greek is the last fallback, so a missing field (above all a safety line)
+// is shown in Greek and never as an empty string. Remove LEGACY_FALLBACK when en is complete.
+const LEGACY_FALLBACK = 'el';
+
+/** Fallback chain of bundles for a locale: the locale itself, the source language, then the legacy Greek text. */
+export const chain = (locale = current) => [bundles.get(locale), bundles.get(SOURCE), bundles.get(LEGACY_FALLBACK)].filter((b, i, a) => b && a.indexOf(b) === i);
 
 /**
  * Translates a UI key ("home.title"). Falls back to the English text, then to the key itself.

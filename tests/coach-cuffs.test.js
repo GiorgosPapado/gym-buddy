@@ -1,3 +1,4 @@
+import './support/el.js';
 // Pins the Greek cuff-weight voice phrases (src/coach/voice-text.js). Pure: no GLBs or browser. Run with `npm test`.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,7 +14,7 @@ test('on phrases: ankles vs wrists, fixed weight', () => {
   assert.equal(T.cuffOnText('ankles'), 'Φόρεσε τα βαράκια στους αστραγάλους, δύο κιλά το καθένα.');
   assert.equal(T.cuffOnText('wrists'), 'Φόρεσε τα βαράκια στους καρπούς, δύο κιλά το καθένα.');
   assert.equal(T.cuffOnText(null), null);
-  assert.equal(T.CUFF_KG_WORDS, 'δύο κιλά το καθένα');
+  assert.equal(T.cuffKgWords(), 'δύο κιλά το καθένα');
 });
 test('off and move phrases', () => {
   assert.equal(T.cuffOffText(), 'Βγάλε τα βαράκια.');

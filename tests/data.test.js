@@ -1,3 +1,4 @@
+import './support/el.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AREAS, EQUIPMENT } from '../src/data/areas.js';

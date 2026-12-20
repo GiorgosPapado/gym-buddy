@@ -1,6 +1,6 @@
 // Human-review ledger for safety-relevant text: { locale: { key: sourceHash } }.
 // A key is reviewed when its recorded hash equals the hash of the CURRENT English source text,
-// so changing the English text invalidates earlier reviews. An empty ledger keeps es and de in beta.
+// so changing the English text invalidates earlier reviews. An empty ledger keeps es, de and sr in beta.
 // Keys are the ones returned by safetyEntries() in index.js (safety notice, cuff lines, per-exercise safety).
 export const REVIEWED = {
   // es: { 'content.safety.notice': '1a2b3c4d' },

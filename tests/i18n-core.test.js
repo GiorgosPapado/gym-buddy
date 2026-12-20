@@ -1,3 +1,4 @@
+import './support/el.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { getLocale, setLocale, getBundle, registerBundle, onLocaleChange, t, chain, hasBundle, detectLocale, loadLocale } from '../src/i18n/index.js';
@@ -10,10 +11,12 @@ import * as safety from '../src/data/safety.js';
 const EN_ORIGINAL = getBundle('en');
 const emptyBundle = () => ({ ui: {}, content: {}, routines: { routines: {} }, exercises: {} });
 
+const EL_ORIGINAL = getBundle('el');
 async function withBundles(stubs, fn) {
   for (const [id, b] of Object.entries(stubs)) registerBundle(id, b);
   try { await fn(); } finally {
     registerBundle('en', EN_ORIGINAL);
+    registerBundle('el', EL_ORIGINAL);
     await setLocale('el');
   }
 }
@@ -21,7 +24,7 @@ async function withBundles(stubs, fn) {
 test('fallback: a field missing in the locale renders the English text, then the id', async () => {
   const en = { ...emptyBundle(), exercises: { 'goblet-squat': { name: 'Goblet Squat', steps: ['one', 'two', 'three', 'four'], safety: 'Stop if it hurts.' } } };
   const xx = { ...emptyBundle(), exercises: { 'goblet-squat': { name: 'Copa' } } };
-  await withBundles({ en, xx }, async () => {
+  await withBundles({ en, xx, el: emptyBundle() }, async () => { // el is the last fallback until A3: empty here so the end of the chain is visible
     await setLocale('xx');
     const e = byId('goblet-squat');
     assert.equal(e.name, 'Copa'); // locale text
@@ -29,7 +32,7 @@ test('fallback: a field missing in the locale renders the English text, then the
     assert.equal(e.safety, 'Stop if it hurts.');
     assert.equal(e.summary, ''); // nowhere: empty, not undefined
     assert.equal(byId('bodyweight-squat').name, 'bodyweight-squat'); // no text anywhere: the id
-    assert.deepEqual(chain('xx').map((b) => b === en), [false, true]);
+    assert.deepEqual(chain('xx').map((b) => b === en), [false, true, false]);
   });
 });
 
@@ -103,4 +106,27 @@ test('detectLocale matches the primary subtag and falls back to en', () => {
 test('loadLocale is idempotent and rejects unknown ids', async () => {
   assert.equal(await loadLocale('de'), await loadLocale('de'));
   await assert.rejects(loadLocale('zz'));
+});
+
+test('a field missing everywhere but Greek (safety lines included) falls back to the Greek text, never to empty', async () => {
+  const el = { ...emptyBundle(), exercises: { 'goblet-squat': { name: 'Σκουατ', safety: 'Σταμάτα αν πονάει.' } } };
+  await withBundles({ en: emptyBundle(), xx: emptyBundle(), el }, async () => {
+    await setLocale('xx');
+    assert.equal(byId('goblet-squat').safety, 'Σταμάτα αν πονάει.');
+    assert.equal(byId('goblet-squat').name, 'Σκουατ');
+  });
+});
+
+test('setLocale: the last call wins and a throwing listener does not stop the others', async () => {
+  const seen = [];
+  const off1 = onLocaleChange(() => { throw new Error('boom'); });
+  const off2 = onLocaleChange((id) => seen.push(id));
+  const origError = console.error; console.error = () => {};
+  try {
+    const slow = setLocale('es');
+    const fast = setLocale('el');
+    await Promise.all([slow, fast]);
+    assert.equal(getLocale(), 'el');
+    assert.deepEqual(seen, ['el']);
+  } finally { console.error = origError; off1(); off2(); }
 });

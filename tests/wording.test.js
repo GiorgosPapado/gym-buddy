@@ -1,3 +1,4 @@
+import './support/el.js';
 // Pins the fitness-first positioning: no rehab/treatment wording in user-facing text.
 // Code comments are skipped and identifiers such as CUFF_ACL do not match (word boundary).
 // "φυσικοθεραπευτής" (physiotherapist) stays allowed: it is used in the generic clearance caution.
@@ -66,13 +67,27 @@ test('wording: the banned-term lists actually match their own examples', () => {
 });
 
 // Phase A completes when no Greek text is left outside the Greek locale files (UI strings move in A2a, voice phrases in A2b).
-test('no Greek text outside src/i18n/locales/el, coach/phrases/el.js and the dev fixtures', { todo: 'enabled when A2a and A2b have moved the UI and voice text' }, () => {
+const VOICE_PATHS = /[\\/]i18n[\\/]phrases[\\/]el\.js$/;
+test('no Greek text in src outside the Greek locale files, i18n/phrases/el.js and the dev fixtures', () => {
   const greek = /[Ͱ-Ͽ]/;
-  const allowed = (f) => /[\\/]i18n[\\/]locales[\\/]el[\\/]/.test(f) || /coach[\\/]phrases[\\/]el\.js$/.test(f) || /ui[\\/]_fixtures\.js$/.test(f);
+  const allowed = (f) => /[\\/]i18n[\\/]locales[\\/]el[\\/]/.test(f) || /i18n[\\/]locales\.js$/.test(f) || /ui[\\/]_fixtures\.js$/.test(f) || VOICE_PATHS.test(f);
   const hits = [];
   for (const f of files(join(root, 'src'))) {
     if (allowed(f)) continue;
-    readFileSync(f, 'utf8').split('\n').forEach((line, i) => { if (greek.test(line)) hits.push(`${f}:${i + 1}`); });
+    readFileSync(f, 'utf8').split('\n').forEach((line, i) => { if (greek.test(line) && !/^\s*(\/\/|\/?\*)/.test(line)) hits.push(`${f}:${i + 1}`); });
+  }
+  for (const f of ['index.html', 'public/404.html', 'public/manifest.webmanifest']) {
+    if (greek.test(readFileSync(join(root, f), 'utf8'))) hits.push(f);
+  }
+  assert.deepEqual(hits, []);
+});
+
+test('wording: the landing site (site/) has no rehab/treatment wording', () => {
+  const hits = [];
+  for (const f of files(join(root, 'site'))) {
+    readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
+      if (FORBIDDEN.some((re) => re.test(line))) hits.push(`${f}:${i + 1}`);
+    });
   }
   assert.deepEqual(hits, []);
 });
