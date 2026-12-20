@@ -1,6 +1,7 @@
 Third-party notices for Gym Buddy
 
-Gym Buddy is released under the MIT licence. It includes the third-party software and data
+Gym Buddy itself is all rights reserved (the initial public release, commit defe0f5, remains
+available under the MIT licence). It includes the third-party software and data
 listed below, each under its own licence.
 
 ==============================================================================

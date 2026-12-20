@@ -56,8 +56,11 @@ different heights and body shapes.
 
 ## License
 
-The code and the graphics are MIT licensed; see [LICENSE](LICENSE). Commercial
-use is allowed.
+The code and the graphics are all rights reserved; see [LICENSE](LICENSE). You
+may view the source on GitHub. Copying, modifying, distributing or selling it
+needs written permission. The initial public release (commit `defe0f5`) was
+published under the MIT licence and stays available under it; the text is in
+[LICENSE-MIT-defe0f5](LICENSE-MIT-defe0f5).
 
 The coach body, hair and outfit are CC0 or original work of this project; see
 [public/models/body/LICENSE.md](public/models/body/LICENSE.md). Third-party

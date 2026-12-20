@@ -35,3 +35,44 @@ test('wording: no rehab/treatment wording in src/, index.html or README', () => 
   if (FORBIDDEN.some((re) => re.test(readme))) hits.push('README.md');
   assert.deepEqual(hits, []);
 });
+
+// Per-language banned terms for locale text (src/i18n/locales/<id>/**). Same policy as docs/i18n-glossary.md.
+// Greek: "φυσικοθεραπευτής" stays allowed (generic clearance caution), so the stem is only matched without the "φυσικο" prefix.
+const BANNED_BY_LOCALE = {
+  en: [/rehab/i, /\btreat(s|ed|ing|ment|ments)?\b/i, /\bheal(s|ed|ing)?\b/i, /\bcure[sd]?\b/i, /\bACL\b/, /\bpatients?\b/i, /\bdiagnos/i, /\btherap(y|ies|ist)\b/i],
+  es: [/rehabilita/i, /tratamiento|tratar\b/i, /\bcura(r|ción|rse)?\b|\bsanar\b/i, /\bpacientes?\b/i, /\bLCA\b/, /diagnóstic/i, /terapia|terapéutic/i],
+  de: [/rehabilit/i, /behandl/i, /\bheil(en|ung|t)\b/i, /\bpatient/i, /\bVKB\b/, /diagnos/i, /therapie|therapeut/i],
+  el: [/αποκατάσταση|αποκατάστασης/i, /(?<!φυσικο)θεραπεία|(?<!φυσικο)θεραπείας|(?<!φυσικο)θεραπευτικ/i, /ασθενή?ς|ασθενείς/i, /διάγνωση|διάγνωσης/i, /\bACL\b/, /rehab/i],
+};
+
+test('wording: locale files contain no banned term of their language', () => {
+  const hits = [];
+  for (const [id, banned] of Object.entries(BANNED_BY_LOCALE)) {
+    const dir = join(root, 'src', 'i18n', 'locales', id);
+    for (const f of files(dir)) {
+      readFileSync(f, 'utf8').split('\n').forEach((line, i) => {
+        const code = stripComments(line);
+        if (banned.some((re) => re.test(code))) hits.push(`${f}:${i + 1}`);
+      });
+    }
+  }
+  assert.deepEqual(hits, []);
+});
+
+test('wording: the banned-term lists actually match their own examples', () => {
+  const samples = { en: 'rehab programme', es: 'tratamiento del dolor', de: 'Behandlung der Schulter', el: 'θεραπεία του πόνου' };
+  for (const [id, text] of Object.entries(samples)) assert.ok(BANNED_BY_LOCALE[id].some((re) => re.test(text)), id);
+  assert.ok(!BANNED_BY_LOCALE.el.some((re) => re.test('ρώτα τον φυσικοθεραπευτή σου')), 'physiotherapist caution stays allowed');
+});
+
+// Phase A completes when no Greek text is left outside the Greek locale files (UI strings move in A2a, voice phrases in A2b).
+test('no Greek text outside src/i18n/locales/el, coach/phrases/el.js and the dev fixtures', { todo: 'enabled when A2a and A2b have moved the UI and voice text' }, () => {
+  const greek = /[Ͱ-Ͽ]/;
+  const allowed = (f) => /[\\/]i18n[\\/]locales[\\/]el[\\/]/.test(f) || /coach[\\/]phrases[\\/]el\.js$/.test(f) || /ui[\\/]_fixtures\.js$/.test(f);
+  const hits = [];
+  for (const f of files(join(root, 'src'))) {
+    if (allowed(f)) continue;
+    readFileSync(f, 'utf8').split('\n').forEach((line, i) => { if (greek.test(line)) hits.push(`${f}:${i + 1}`); });
+  }
+  assert.deepEqual(hits, []);
+});

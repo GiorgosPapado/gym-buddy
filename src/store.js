@@ -1,8 +1,9 @@
 // localStorage (settings/history/favorites) + IndexedDB blob store (media, avatar, selfAvatar). Everything is failure-safe.
 import { normalizeLook } from './body/preset-catalog.js';
+import { detectLocale, isLocale } from './i18n/locales.js';
 const K = { settings: 'gb:settings', history: 'gb:history', favs: 'gb:favs', prefs: 'gb:prefs' };
 
-export const DEFAULT_SETTINGS = { voiceOn: true, voiceURI: '', voiceRate: 1, avatar: 'self', speed: 1, units: 'kg' };
+export const DEFAULT_SETTINGS = { voiceOn: true, voiceURI: '', voiceRate: 1, avatar: 'self', speed: 1, units: 'kg', locale: 'en' };
 /** Demo playback speeds offered in the UI (slower and faster than normal). */
 export const SPEEDS = [0.5, 0.75, 1, 1.5, 2];
 /** Values the `avatar` setting may take. 'self' is the built-in parametric coach (editable in the creator). */
@@ -14,12 +15,18 @@ function read(key, fallback) {
 function write(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); return true; } catch { return false; } }
 
 // v3 removed the bundled model coaches: a saved id of one of them moves to 'self' once. A custom upload is kept.
-const SETTINGS_VERSION = 3;
+// v4 added `locale`: anyone with saved data keeps Greek (the only language before v4); a fresh install gets the device language, else English.
+const SETTINGS_VERSION = 4;
 const REMOVED_AVATARS = ['remy', 'michelle', 'xbot'];
+const hasSavedData = () => [K.history, K.favs, K.prefs].some((k) => { try { return localStorage.getItem(k) != null; } catch { return false; } });
+const deviceLanguages = () => (typeof navigator === 'undefined' ? [] : navigator.languages?.length ? navigator.languages : [navigator.language]);
 export const getSettings = () => {
-  const saved = read(K.settings, {});
-  if ((saved.v || 1) < SETTINGS_VERSION) {
+  const raw = read(K.settings, null);
+  const fresh = raw === null || typeof raw !== 'object';
+  const saved = fresh ? {} : raw;
+  if (fresh || (saved.v || 1) < SETTINGS_VERSION || !isLocale(saved.locale)) {
     if (REMOVED_AVATARS.includes(saved.avatar)) saved.avatar = DEFAULT_SETTINGS.avatar;
+    if (!isLocale(saved.locale)) saved.locale = fresh && !hasSavedData() ? detectLocale(deviceLanguages()) : 'el';
     saved.v = SETTINGS_VERSION;
     write(K.settings, saved);
   }
@@ -28,7 +35,16 @@ export const getSettings = () => {
   if (!SPEEDS.includes(out.speed)) out.speed = DEFAULT_SETTINGS.speed;
   return out;
 };
-export function setSettings(patch) { const s = { ...getSettings(), ...patch }; write(K.settings, s); return s; }
+export function setSettings(patch) {
+  const cur = getSettings();
+  const next = { ...patch };
+  if ('locale' in next && !isLocale(next.locale)) delete next.locale;
+  // A voice belongs to one language, so changing the language clears the chosen voice.
+  if (next.locale && next.locale !== cur.locale) next.voiceURI = '';
+  const s = { ...cur, ...next };
+  write(K.settings, s);
+  return s;
+}
 
 export const getHistory = () => { const h = read(K.history, []); return Array.isArray(h) ? h : []; };
 export function addHistory(entry) { const h = getHistory(); h.unshift({ date: Date.now(), ...entry }); write(K.history, h.slice(0, 500)); return h; }

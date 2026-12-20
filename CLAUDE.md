@@ -1,15 +1,15 @@
 # Gym Buddy
 
-An exercise PWA. A 3D coach (three.js) demonstrates fitness, strength and mobility exercises for healthy adults and gives voice cues in Greek. The app is built with Vite and plain ES modules; it has no framework.
+An exercise PWA. A 3D coach (three.js) demonstrates fitness, strength and mobility exercises for healthy adults and gives voice cues in the user's language. The app is built with Vite and plain ES modules; it has no framework.
 
 ## Product rules
 - **Positioning: general fitness.** The product is fitness, strength, mobility, stretching and warm-up for healthy adults. Avoid rehab, treatment, patient, injury-recovery and diagnosis wording in all user-facing text (Greek and English), and do not build symptom or diagnosis-input features. A test (`tests/wording.test.js`) enforces a forbidden-word list. Keep the generic caution: general guidance, not medical advice; after any injury or surgery get clearance from a doctor or physiotherapist first. Legal drafts are in `docs/legal-drafts/`.
-- **Languages:** the UI, exercise content and voice are Greek (el-GR TTS) for now and Greek remains the source language until the i18n phase lands. The app will then expand to English, Spanish, German and Greek. Code identifiers and comments stay in English.
+- **Languages:** English is the source language; English, Spanish, German and Greek are supported. Spanish and German ship as "(beta)" until a human has checked their safety lines (`src/i18n/review.js`). Existing users keep Greek; new users get the device language, else English. Until the English text lands (plan phase A3) the Greek files are the only complete text. Code identifiers and comments stay in English. Fixed terms and banned wording per language are in `docs/i18n-glossary.md`.
 - **Animation realism comes first.** The coach must move like a real personal trainer or gym coach. Favour animation quality over feature breadth.
 - Priority areas are knees, back and core (waist), then shoulders. Equipment is limited to bodyweight, resistance bands, dumbbells and one pair of 2 kg ankle/wrist cuff weights.
 - **Cuff weights** (`src/data/cuffs.js`, `src/scene/cuffs.js`): a fixed 2 kg black pair that the user moves between the ankles and the wrists. The user turns them on per exercise ("Με βαράκια"), they are **off by default** and routines never switch them on. Every cuff exercise carries the Greek joint-care safety lines (`CUFF_SAFETY`, and `CUFF_ACL` for ankles). This is general guidance, not medical advice: after any injury or surgery users should get clearance from their doctor or physiotherapist first. Do not add loaded open-chain knee extension (for example `short-arc-quad`).
 - The app must look the same on Android (an APK built with Capacitor), so check every layout at phone width.
-- **Asset licences:** this is a public MIT project that others may use commercially. Add only assets that are CC0, MIT-compatible or original work of this project, and record third-party licences in the notices. Never add assets that may not be redistributed (for example downloaded character models).
+- **Asset licences:** new original assets are the owner's all-rights-reserved work. Third-party assets must be CC0 or licensed for redistribution inside a proprietary product (no GPL/AGPL/non-commercial), and their licences are recorded in the notices. Never add assets that may not be redistributed (for example downloaded character models).
 
 ## Commands
 - `npm run dev`: Vite dev server at http://localhost:5173 (exposed on the LAN with `--host`)
@@ -19,9 +19,10 @@ An exercise PWA. A 3D coach (three.js) demonstrates fitness, strength and mobili
 ## Layout
 - `src/rig/`: avatar loading (`avatar.js`), IK pose solver (`rig.js`), pose specs, presets, lerp and mirror (`pose.js`), keyframe `timeline.js`
 - `src/anim/`: per-group exercise animations (`knees`, `back`, `core`, `shoulders`, `other`). The format and registry are in `src/anim/index.js`.
-- `src/data/`: Greek exercise content (`exercises/<group>.js`), `areas.js`, `routines.js`
+- `src/data/`: structure only (ids, numbers, flags): `exercises/<group>.js`, `area-defs.js`, `routine-defs.js`. `areas.js`, `routines.js`, `cuffs.js`, `safety.js` and `exercises/index.js` export the text of the active locale (arrays refilled in place, texts as live bindings), built by `src/i18n/localise.js`. Never put user-facing text in these files.
+- `src/i18n/`: `index.js` (active locale, `t()`, `setLocale`), `locales.js`, `review.js` (human-review ledger), `localise.js`, and the text per language in `locales/<lang>/` (`ui.js`, `content.js`, `routines.js`, `exercises/<group>.js`). A missing field falls back to English, then to the id. To add text for an exercise, add it to every locale file by id.
 - `src/scene/`: stage and props (dumbbells, band, mat, chair, step, anchor)
-- `src/coach/`: voice and the Greek cue text
+- `src/coach/`: voice and the spoken cue text
 - `src/ui/`: app shell, workout engine, PWA. The contract between the UI and the 3D viewer is in `src/ui/viewer-contract.md`.
 - `src/viewer3d.js`: the 3D viewer used by the app
 - `posecheck.html` + `src/posecheck.js`: dev tool for visually checking poses and animations
