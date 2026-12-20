@@ -1,0 +1,44 @@
+# Dependencies
+node_modules/
+
+# Build output
+dist/
+*.local
+
+# Logs
+*.log
+npm-debug.log*
+
+# Environment
+.env
+.env.*
+!.env.example
+
+# Editors and OS
+.vscode/*
+!.vscode/extensions.json
+.idea/
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# Source art: never committed (only CC0, MIT-compatible or own work goes into public/)
+*.fbx
+
+# Local Claude Code settings
+.claude/settings.local.json
+
+# Fetched third-party sources and local dev scratch
+.cache/
+
+# Android (Capacitor): keep android/ source, ignore build output and secrets
+android/app/build/
+android/build/
+android/.gradle/
+android/local.properties
+android/capacitor-cordova-android-plugins/
+*.apk
+*.aab
+*.jks
+*.keystore
+keystore.properties

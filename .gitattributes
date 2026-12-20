@@ -1,0 +1,4 @@
+# Left out of `git archive` exports (working notes, not part of the published project).
+docs/plans export-ignore
+docs/plans/** export-ignore
+docs/HANDOFF-cuffs.md export-ignore

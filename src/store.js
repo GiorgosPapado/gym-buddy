@@ -1,0 +1,108 @@
+// localStorage (settings/history/favorites) + IndexedDB blob store (media, avatar, selfAvatar). Everything is failure-safe.
+import { normalizeLook } from './body/preset-catalog.js';
+const K = { settings: 'gb:settings', history: 'gb:history', favs: 'gb:favs', prefs: 'gb:prefs' };
+
+export const DEFAULT_SETTINGS = { voiceOn: true, voiceURI: '', voiceRate: 1, avatar: 'self', speed: 1, units: 'kg' };
+/** Demo playback speeds offered in the UI (slower and faster than normal). */
+export const SPEEDS = [0.5, 0.75, 1, 1.5, 2];
+/** Values the `avatar` setting may take. 'self' is the built-in parametric coach (editable in the creator). */
+export const AVATAR_KINDS = ['self', 'custom'];
+
+function read(key, fallback) {
+  try { const v = localStorage.getItem(key); return v == null ? fallback : JSON.parse(v); } catch { return fallback; }
+}
+function write(key, val) { try { localStorage.setItem(key, JSON.stringify(val)); return true; } catch { return false; } }
+
+// v3 removed the bundled model coaches: a saved id of one of them moves to 'self' once. A custom upload is kept.
+const SETTINGS_VERSION = 3;
+const REMOVED_AVATARS = ['remy', 'michelle', 'xbot'];
+export const getSettings = () => {
+  const saved = read(K.settings, {});
+  if ((saved.v || 1) < SETTINGS_VERSION) {
+    if (REMOVED_AVATARS.includes(saved.avatar)) saved.avatar = DEFAULT_SETTINGS.avatar;
+    saved.v = SETTINGS_VERSION;
+    write(K.settings, saved);
+  }
+  const out = { ...DEFAULT_SETTINGS, ...saved };
+  if (!AVATAR_KINDS.includes(out.avatar)) out.avatar = DEFAULT_SETTINGS.avatar;
+  if (!SPEEDS.includes(out.speed)) out.speed = DEFAULT_SETTINGS.speed;
+  return out;
+};
+export function setSettings(patch) { const s = { ...getSettings(), ...patch }; write(K.settings, s); return s; }
+
+export const getHistory = () => { const h = read(K.history, []); return Array.isArray(h) ? h : []; };
+export function addHistory(entry) { const h = getHistory(); h.unshift({ date: Date.now(), ...entry }); write(K.history, h.slice(0, 500)); return h; }
+
+export const getFavorites = () => { const f = read(K.favs, []); return Array.isArray(f) ? f : []; };
+export function toggleFavorite(id) {
+  const f = getFavorites(); const i = f.indexOf(id);
+  if (i >= 0) f.splice(i, 1); else f.push(id);
+  write(K.favs, f); return f;
+}
+/** Per-exercise small prefs (e.g. demo source). */
+export const getPref = (exId, def = null) => (read(K.prefs, {})[exId] ?? def);
+export function setPref(exId, val) { const p = read(K.prefs, {}); p[exId] = val; write(K.prefs, p); }
+
+/** Consecutive-week streak (weeks starting Monday) ending this or last week. */
+export function weeklyStreak(history = getHistory(), now = Date.now()) {
+  const weekOf = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); };
+  const weeks = new Set(history.map((h) => weekOf(h.date)));
+  const WEEK = 7 * 864e5;
+  let w = weekOf(now);
+  if (!weeks.has(w)) w -= WEEK;
+  let n = 0;
+  while (weeks.has(w)) { n++; w = weekOf(w - WEEK / 2); }
+  return n;
+}
+
+// ---- IndexedDB ----
+let dbp = null;
+function db() {
+  if (dbp) return dbp;
+  dbp = new Promise((res, rej) => {
+    try {
+      const r = indexedDB.open('gym-buddy', 1);
+      r.onupgradeneeded = () => r.result.createObjectStore('blobs');
+      r.onsuccess = () => res(r.result);
+      r.onerror = () => rej(r.error);
+    } catch (e) { rej(e); }
+  });
+  return dbp;
+}
+async function idb(mode, fn) {
+  try {
+    const d = await db();
+    return await new Promise((res, rej) => {
+      const t = d.transaction('blobs', mode);
+      const req = fn(t.objectStore('blobs'));
+      t.oncomplete = () => res(req && req.result);
+      t.onerror = t.onabort = () => rej(t.error);
+    });
+  } catch { return null; }
+}
+const mkey = (exId, kind) => `media:${exId}:${kind}`;
+export const putMedia = (exId, kind, file) => idb('readwrite', (s) => s.put(file, mkey(exId, kind)));
+export const getMedia = (exId, kind) => idb('readonly', (s) => s.get(mkey(exId, kind)));
+export const deleteMedia = (exId, kind) => idb('readwrite', (s) => s.delete(mkey(exId, kind)));
+export const putAvatar = (file) => idb('readwrite', (s) => s.put(file, 'avatar'));
+export const getAvatar = () => idb('readonly', (s) => s.get('avatar'));
+
+/**
+ * The user's own coach: { v: 2, params, skin, hair:{style,color}, outfit:{style,top,bottom} } (later phases add faceTexture: Blob).
+ * v1 records (hair/outfit null) read back as v2 with the default look. Resolves the stored key, or null when IndexedDB is unavailable.
+ */
+export const SELF_AVATAR_VERSION = 2;
+export const putSelfAvatar = (obj) => idb('readwrite', (s) => s.put({ ...obj, ...normalizeLook(obj), v: SELF_AVATAR_VERSION }, 'selfAvatar'));
+export async function getSelfAvatar() {
+  const v = await idb('readonly', (s) => s.get('selfAvatar'));
+  if (!(v && typeof v === 'object' && v.params && typeof v.params === 'object')) return null;
+  // A record written by a NEWER app version (v > 2) is returned normalised but with its own `v` kept: it is never relabelled
+  // as v2 (the shape of its extra fields is unknown). Only putSelfAvatar, i.e. an explicit save, writes v2.
+  const rv = Number.isFinite(v.v) && v.v > SELF_AVATAR_VERSION ? v.v : SELF_AVATAR_VERSION;
+  return { ...v, ...normalizeLook(v), v: rv };
+}
+
+export async function resetAll() {
+  try { Object.values(K).forEach((k) => localStorage.removeItem(k)); } catch {}
+  await idb('readwrite', (s) => s.clear());
+}

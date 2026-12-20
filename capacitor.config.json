@@ -1,0 +1,8 @@
+{
+  "appId": "app.gymbuddy",
+  "appName": "Gym Buddy",
+  "webDir": "dist",
+  "android": {
+    "allowMixedContent": false
+  }
+}
