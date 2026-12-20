@@ -40,7 +40,7 @@ export const cuffLoadText = (ex) => `${cuffLimbs(ex)}, ${CUFF.kg} κιλά το 
 export function cuffTag(ex) {
   if (!hasCuffs(ex)) return null;
   if (ex.cuffStarter) return { kind: 'starter', text: 'Ξεκίνα', title: 'Για αρχή' };
-  if (ex.cuffFlag === 'caution') return { kind: 'caution', text: 'Προσοχή', title: 'Μόνο με έγκριση φυσικοθεραπευτή' };
+  if (ex.cuffFlag === 'caution') return { kind: 'caution', text: 'Προσοχή', title: 'Προσοχή: ξεκίνα χωρίς βαράκια' };
   return null;
 }
 

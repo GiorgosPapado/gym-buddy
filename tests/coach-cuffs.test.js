@@ -32,7 +32,7 @@ test('cuffChangeText covers on, off, move and unchanged', () => {
 test('hint, disclaimer and safety lines', () => {
   assert.equal(T.cuffProgressHintText(), 'Ξεκίνα χωρίς βαράκια, μετά με βαράκια και λιγότερες επαναλήψεις.');
   assert.match(T.cuffDisclaimerText(), /όχι ιατρική συμβουλή/);
-  assert.equal(T.cuffSafetyText(), 'Αν νιώσεις πόνο στο γόνατο ή στη μέση, σταμάτα· συμβουλέψου φυσικοθεραπευτή.');
+  assert.equal(T.cuffSafetyText(), 'Αν νιώσεις πόνο στο γόνατο ή στη μέση, σταμάτα και ρώτα τον γιατρό σου αν επιμένει.');
 });
 test('phrases are Greek only and short enough for TTS', () => {
   for (const p of allPhrases()) {

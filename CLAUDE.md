@@ -1,12 +1,13 @@
 # Gym Buddy
 
-An exercise PWA. A 3D coach (three.js) demonstrates rehab and strength exercises and gives voice cues in Greek. The app is built with Vite and plain ES modules; it has no framework.
+An exercise PWA. A 3D coach (three.js) demonstrates fitness, strength and mobility exercises for healthy adults and gives voice cues in Greek. The app is built with Vite and plain ES modules; it has no framework.
 
 ## Product rules
-- **The UI, exercise content and voice are in Greek only** (el-GR TTS). Code identifiers and comments stay in English.
-- **Animation realism comes first.** The coach must move like a real physio or gym coach. Favour animation quality over feature breadth.
+- **Positioning: general fitness.** The product is fitness, strength, mobility, stretching and warm-up for healthy adults. Avoid rehab, treatment, patient, injury-recovery and diagnosis wording in all user-facing text (Greek and English), and do not build symptom or diagnosis-input features. A test (`tests/wording.test.js`) enforces a forbidden-word list. Keep the generic caution: general guidance, not medical advice; after any injury or surgery get clearance from a doctor or physiotherapist first. Legal drafts are in `docs/legal-drafts/`.
+- **Languages:** the UI, exercise content and voice are Greek (el-GR TTS) for now and Greek remains the source language until the i18n phase lands. The app will then expand to English, Spanish, German and Greek. Code identifiers and comments stay in English.
+- **Animation realism comes first.** The coach must move like a real personal trainer or gym coach. Favour animation quality over feature breadth.
 - Priority areas are knees, back and core (waist), then shoulders. Equipment is limited to bodyweight, resistance bands, dumbbells and one pair of 2 kg ankle/wrist cuff weights.
-- **Cuff weights** (`src/data/cuffs.js`, `src/scene/cuffs.js`): a fixed 2 kg black pair that the user moves between the ankles and the wrists. The user turns them on per exercise ("Με βαράκια"), they are **off by default** and routines never switch them on. Every cuff exercise carries the Greek rehab-safety lines (`CUFF_SAFETY`, and `CUFF_ACL` for ankles). This is general guidance, not medical advice: users should confirm with a physiotherapist or doctor before adding weight. Do not add loaded open-chain knee extension (for example `short-arc-quad`).
+- **Cuff weights** (`src/data/cuffs.js`, `src/scene/cuffs.js`): a fixed 2 kg black pair that the user moves between the ankles and the wrists. The user turns them on per exercise ("Με βαράκια"), they are **off by default** and routines never switch them on. Every cuff exercise carries the Greek joint-care safety lines (`CUFF_SAFETY`, and `CUFF_ACL` for ankles). This is general guidance, not medical advice: after any injury or surgery users should get clearance from their doctor or physiotherapist first. Do not add loaded open-chain knee extension (for example `short-arc-quad`).
 - The app must look the same on Android (an APK built with Capacitor), so check every layout at phone width.
 - **Asset licences:** this is a public MIT project that others may use commercially. Add only assets that are CC0, MIT-compatible or original work of this project, and record third-party licences in the notices. Never add assets that may not be redistributed (for example downloaded character models).
 

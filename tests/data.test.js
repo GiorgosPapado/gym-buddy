@@ -99,7 +99,7 @@ test('cuff constants and equipment entry', () => {
   assert.equal(eq.label, 'Βαράκια αστραγάλου/καρπού');
   assert.equal(eq.short, 'Βαράκια');
   assert.ok(CUFF_SAFETY.includes('Αν νιώσεις πόνο στο γόνατο ή στη μέση') && greek.test(CUFF_SAFETY));
-  assert.ok(CUFF_ACL.includes('ΠΧΣ (χιαστός)') && greek.test(CUFF_ACL));
+  assert.ok(CUFF_ACL.includes('ευαίσθητες αρθρώσεις') && greek.test(CUFF_ACL));
   assert.equal(CUFF_HEAVY, '2 κιλά είναι βαρύ, ξεκίνα χωρίς βαράκια.');
   for (const s of [CUFF_PROGRESS, CUFF_DISCLAIMER]) assert.ok(greek.test(s));
 });

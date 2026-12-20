@@ -5,7 +5,7 @@ import * as T from '../coach/voice-text.js';
 import * as CU from './cuffs-ui.js';
 import { nativeBackAction, returnDelta, initNativeBack } from './nav.js';
 import { buildPlan, coachState, introPartsWithCuffs, pickToday, resolveItem, initState, reduce, summarize } from './workout-engine.js';
-import { SAFETY_TITLE, SAFETY_NOTICE } from '../data/safety.js';
+import { SAFETY_TITLE, SAFETY_NOTICE, FITNESS_DISCLAIMER } from '../data/safety.js';
 
 const LEVELS = { beginner: 'Αρχάριος', intermediate: 'Μεσαίο', advanced: 'Προχωρημένο' };
 const VIEWS = [['front', 'Μπροστά'], ['side', 'Πλάγια'], ['threeQuarter', '3/4'], ['auto', 'Περιστροφή']];
@@ -424,7 +424,7 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
         const ex = item().exercise, on = !cuffOn(ex); cuffState.set(ex.id, on);
         const prevCuff = spokenCuff;
         spokenCuff = on ? ex.cuffsOn : null; // keep the announced state in sync so the next intro speaks the right change phrase
-        // Switched on mid-workout: the setStart intro already passed, so speak the safety guidance now (ACL line for ankles).
+        // Switched on mid-workout: the setStart intro already passed, so speak the safety guidance now (joint-care line for ankles).
         if (on && prevCuff !== ex.cuffsOn && st.status !== 'rest') {
           const g = introPartsWithCuffs({ first: true, kind: 'reps', reps: 1, sets: 1, set: 0, side: 0 }, null, ex.cuffsOn).guidance;
           voice.announce([T.cuffOnText(ex.cuffsOn), ...g]);
@@ -503,7 +503,7 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
       <section class="blk"><h2>Επίδειξη</h2><div class="seg wide" role="group" aria-label="Προεπιλεγμένη ταχύτητα">${SPEEDS.map((s) => `<button data-dspeed="${s}" class="${settings.speed === s ? 'on' : ''}">${s}×</button>`).join('')}</div></section>
       <section class="blk"><h2>Μονάδες</h2><div class="seg wide" role="group" aria-label="Μονάδες">${['kg', 'lb'].map((u) => `<button data-unit="${u}" class="${settings.units === u ? 'on' : ''}">${u}</button>`).join('')}</div></section>
       <section class="blk"><h2>Δεδομένα</h2><button class="btn danger" id="s-reset">Διαγραφή όλων των δεδομένων</button></section>
-      <section class="blk"><a class="btn" href="./third-party-notices.txt" ${voice.isNative() ? '' : 'target="_blank" rel="noopener"'}>Άδειες τρίτων</a></section>`;
+      <section class="blk"><a class="btn" href="./third-party-notices.txt" ${voice.isNative() ? '' : 'target="_blank" rel="noopener"'}>Άδειες τρίτων</a><p class="hint" id="s-disclaimer">${FITNESS_DISCLAIMER}</p></section>`;
     const save = (patch) => { settings = store.setSettings(patch); voice.configure({ enabled: settings.voiceOn, voiceURI: settings.voiceURI, rate: settings.voiceRate }); };
     $(view, '#s-voice').addEventListener('change', (e) => save({ voiceOn: e.target.checked }));
     $(view, '#s-rate').addEventListener('input', (e) => { $(view, '#s-ratev').textContent = e.target.value + '×'; save({ voiceRate: +e.target.value }); });
