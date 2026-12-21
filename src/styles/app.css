@@ -235,3 +235,6 @@ body { overflow-x: clip; }
   .cr-box .vo.bottom { bottom: 6px; }
   .cr-box .vo.bottom .seg button { min-height: 44px; }
 }
+
+/* Titles sit next to the back button instead of at the far edge. */
+.hd [data-back] + * { margin-right: auto; }

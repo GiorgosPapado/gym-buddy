@@ -53,9 +53,10 @@ function ring(ratio, big) {
   return `<div class="ring goal-ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="ring-bg" cx="60" cy="60" r="52"/><circle class="ring-fg" cx="60" cy="60" r="52" stroke-dasharray="${CIRC}" stroke-dashoffset="${CIRC * (1 - ratio)}"/></svg><div class="ring-t"><b>${big}</b></div></div>`;
 }
 
-function weekCard(history, goal, now, tz) {
+function weekCard(history, goal, now, tz, link = true) {
   const w = weekProgress(history, now, goal, tz);
-  return `<a class="card week" href="#/progress">${ring(w.ratio, `${w.done}/${w.goal}`)}<div><h3>${t('today.week')}</h3><p class="muted">${t('today.goalProgress', { done: w.done, goal: w.goal })}</p>${w.met ? `<p class="met">${t('today.goalMet')}</p>` : ''}</div></a>`;
+  const tag = link ? 'a class="card week" href="#/progress"' : 'div class="card week"';
+  return `<${tag}>${ring(w.ratio, `${w.done}/${w.goal}`)}<div><h3>${t('today.week')}</h3><p class="muted">${t('today.goalProgress', { done: w.done, goal: w.goal })}</p>${w.met ? `<p class="met">${t('today.goalMet')}</p>` : ''}</div></${link ? 'a' : 'div'}>`;
 }
 
 export function programmeCard(p, history, now, tz, active = false) {
@@ -99,7 +100,7 @@ export function progressHtml({ D, history, habit, progress, now, tz }) {
   const stat = (value, key) => `<div><b>${value}</b><span>${t(`progress.${key}`)}</span></div>`;
   const levels = xp.slice(0, 5).map(([id, v]) => (D.byId(id) ? `<a class="card row" href="#/exercise/${esc(id)}"><h3>${esc(D.byId(id).name)}</h3><span class="pill">${t('progress.level', { n: levelOf(v) })}</span></a>` : '')).join('');
   return `<header class="hd"><h1>${t('progress.title')}</h1></header>
-    ${weekCard(history, goal, now, tz)}
+    ${weekCard(history, goal, now, tz, false)}
     <div class="card goal"><div><h3>${t('progress.goal')}</h3><p class="muted">${t('progress.goalUnit')}</p></div>
       <div class="stepper"><button type="button" class="icon-btn" data-goal="${goal - 1}" aria-label="${t('progress.less')}" ${goal <= MIN_WEEKLY_GOAL ? 'disabled' : ''}>−</button><b aria-live="polite">${goal}</b><button type="button" class="icon-btn" data-goal="${goal + 1}" aria-label="${t('progress.more')}" ${goal >= MAX_WEEKLY_GOAL ? 'disabled' : ''}>+</button></div></div>
     <div class="stats">${stat(streak.current, 'streak')}${stat(streak.best, 'best')}${stat(history.length, 'workouts')}${stat(history.reduce((a, x) => a + (x.totalReps || 0), 0), 'reps')}${stat(`🪙 ${progress.gold?.earned || 0}`, 'gold')}${stat(totalXp, 'xp')}</div>
@@ -129,7 +130,9 @@ export function programmeHtml({ D, id, history, programmeState, now, tz }) {
       const r = routineById(D, d.routineId);
       const done = st.doneDays.includes(day);
       const state = done ? t('programme.done') : day === st.nextDay ? t('programme.next') : '';
-      return `<li><a class="card row day ${done ? 'done' : ''}" href="#/routine/${esc(d.routineId)}"><div><p class="muted">${t('programme.day', { day })}</p><h3>${esc(r?.name || d.routineId)}</h3></div>${state ? `<span class="pill">${done ? '✓ ' : ''}${state}</span>` : ''}</a></li>`;
+      // The next unlocked day must run as a programme workout, or finishing it would not count.
+      const href = active && st.unlocked && day === st.nextDay ? programmeWorkoutHash(p.id, day) : `#/routine/${esc(d.routineId)}`;
+      return `<li><a class="card row day ${done ? 'done' : ''}" href="${href}"><div><p class="muted">${t('programme.day', { day })}</p><h3>${esc(r?.name || d.routineId)}</h3></div>${state ? `<span class="pill">${done ? '✓ ' : ''}${state}</span>` : ''}</a></li>`;
     }).join('');
     weeks.push(`<h2 class="sec">${t('programme.week', { n: w + 1 })}</h2><ol class="list steps-list">${rows}</ol>`);
   }

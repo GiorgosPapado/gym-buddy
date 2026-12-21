@@ -303,6 +303,8 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
     if (param.startsWith('ex::')) { const ex = D.byId(param.slice(4)); if (!ex) return notFound(); plan = [resolveItem(ex)]; title = ex.name; }
     else {
       if (param.startsWith('p::')) { session = S.programmeSession(D, param, store.getHistory(), Date.now()); }
+      // Back onto a finished programme day: show the programme instead of "not found".
+      if (param.startsWith('p::') && !session) return location.replace(`#/programme/${encodeURIComponent(param.split('::')[1])}`);
       const r = session ? session.routine : S.routinesOf(D).find((x) => x.id === param);
       if (!r) return notFound();
       plan = buildPlan(r, D.byId); title = r.name; routine = r;
