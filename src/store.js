@@ -1,7 +1,9 @@
 // localStorage (settings/history/favorites) + IndexedDB blob store (media, avatar, selfAvatar). Everything is failure-safe.
 import { normalizeLook } from './body/preset-catalog.js';
 import { detectLocale, isLocale } from './i18n/locales.js';
-const K = { settings: 'gb:settings', history: 'gb:history', favs: 'gb:favs', prefs: 'gb:prefs', habit: 'gb:habit', programme: 'gb:programme' };
+import { normalizeGoal } from './habit/goals.js';
+import { fold, normalizeState, PROGRESS_VERSION } from './progress/ledger.js';
+const K = { settings: 'gb:settings', history: 'gb:history', favs: 'gb:favs', prefs: 'gb:prefs', habit: 'gb:habit', programme: 'gb:programme', progress: 'gb:progress' };
 
 export const DEFAULT_SETTINGS = { voiceOn: true, voiceURI: '', voiceRate: 1, avatar: 'self', speed: 1, units: 'kg', locale: 'en' };
 /** Demo playback speeds offered in the UI (slower and faster than normal). */
@@ -73,6 +75,23 @@ export function setHabit(patch) { const h = { ...getHabit(), ...patch }; write(K
 export const getProgramme = () => { const p = read(K.programme, null); return p && typeof p === 'object' && typeof p.id === 'string' ? p : null; };
 export function setProgramme(p) { if (p == null) { try { localStorage.removeItem(K.programme); } catch {} return null; } const v = { id: p.id, startedAt: p.startedAt ?? Date.now() }; write(K.programme, v); return v; }
 
+/** XP per exercise, gold earned and league weeks (see progress/ledger.js). Read-only: it does not credit anything. */
+export const getProgress = () => normalizeState(read(K.progress, null));
+/**
+ * Credits the history entries not yet counted; call it after addHistory. The first call ever counts the whole saved
+ * history (`backfilled`, so the UI need not announce every event). Safe to repeat.
+ * @returns {{state:object, events:object[], backfilled:boolean}}
+ */
+export function syncProgress({ tz } = {}) {
+  const raw = read(K.progress, null);
+  // A record from a newer app version is left alone.
+  if (raw?.v > PROGRESS_VERSION) return { state: normalizeState(raw), events: [], backfilled: false };
+  const history = getHistory();
+  const { state, events } = fold(raw, history, { tz, goal: normalizeGoal(getHabit().weeklyGoal) });
+  write(K.progress, state);
+  return { state, events, backfilled: raw == null && history.length > 0 };
+}
+
 /** Consecutive-week streak (weeks starting Monday) ending this or last week. */
 export function weeklyStreak(history = getHistory(), now = Date.now()) {
   const weekOf = (t) => { const d = new Date(t); d.setHours(0, 0, 0, 0); d.setDate(d.getDate() - ((d.getDay() + 6) % 7)); return d.getTime(); };
@@ -118,10 +137,10 @@ export const putAvatar = (file) => idb('readwrite', (s) => s.put(file, 'avatar')
 export const getAvatar = () => idb('readonly', (s) => s.get('avatar'));
 
 /**
- * The user's own coach: { v: 2, params, skin, hair:{style,color}, outfit:{style,top,bottom} } (later phases add faceTexture: Blob).
+ * The user's own coach: { v: 3, params, skin, hair:{style,color}, outfit:{style,top,bottom}, acc:{head,wrists} } (later phases add faceTexture: Blob).
  * v1 records (hair/outfit null) read back as v2 with the default look. Resolves the stored key, or null when IndexedDB is unavailable.
  */
-export const SELF_AVATAR_VERSION = 2;
+export const SELF_AVATAR_VERSION = 3;
 export const putSelfAvatar = (obj) => idb('readwrite', (s) => s.put({ ...obj, ...normalizeLook(obj), v: SELF_AVATAR_VERSION }, 'selfAvatar'));
 export async function getSelfAvatar() {
   const v = await idb('readonly', (s) => s.get('selfAvatar'));

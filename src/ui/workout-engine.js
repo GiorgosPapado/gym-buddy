@@ -85,7 +85,8 @@ function enter(plan, s, pos, fx = []) {
 }
 
 export function initState(plan) {
-  const base = { plan, paused: false, elapsed: 0, totalReps: 0, repsByItem: plan.map(() => 0), fx: [] };
+  const zeros = () => plan.map(() => 0);
+  const base = { plan, paused: false, elapsed: 0, totalReps: 0, repsByItem: zeros(), workByItem: zeros(), setsByItem: zeros(), fx: [] };
   if (!plan.length) return { ...base, status: 'done', i: 0, set: 0, side: 0, rep: 0, countdown: 0, timeLeft: 0, restLeft: 0, restTotal: 0, next: null, fx: [{ type: 'done' }] };
   return enter(plan, base, { i: 0, set: 0, side: 0 });
 }
@@ -99,7 +100,22 @@ function startRest(s, next) {
   return { ...s, status: 'rest', restLeft: sec, restTotal: sec, next, fx: [{ type: 'rest', sec, nextItem: next.i !== s.i, nextIndex: next.i }] };
 }
 
+/** Counts the running set (each side on its own) when at least half of its reps or hold time was done. */
+function endSet(s) {
+  if (s.status !== 'active') return s;
+  const it = s.plan[s.i];
+  if ((isTimed(it) ? it.holdSec - s.timeLeft : s.rep) < target(s) / 2) return s;
+  const setsByItem = s.setsByItem.slice(); setsByItem[s.i] += 1;
+  return { ...s, setsByItem };
+}
+
+function addWork(s, sec) {
+  const workByItem = s.workByItem.slice(); workByItem[s.i] += sec;
+  return { ...s, workByItem };
+}
+
 function completeSet(s) {
+  s = endSet(s);
   const it = s.plan[s.i];
   if (it.perSide && s.side === 0) return enter(s.plan, s, { i: s.i, set: s.set, side: 1 }, [{ type: 'switchSide' }]);
   if (s.set + 1 < it.sets) return startRest(s, { i: s.i, set: s.set + 1, side: 0 });
@@ -143,7 +159,7 @@ export function reduce(s, e) {
       if (s.status === 'rest') return enter(s.plan, s, s.next);
       return s;
     case 'skipExercise':
-      return nextItem(s);
+      return nextItem(endSet(s));
     case 'prev': {
       const it = s.plan[s.i];
       if (s.status === 'rest') return enter(s.plan, s, { i: s.i, set: s.set, side: it.perSide ? 1 : 0 });
@@ -190,22 +206,33 @@ export function reduce(s, e) {
       if (s.status === 'active' && isTimed(s.plan[s.i])) {
         const it = s.plan[s.i];
         const t = s.timeLeft - dt;
-        if (t <= 0) return completeSet({ ...el, timeLeft: 0 });
+        const worked = addWork(el, Math.min(dt, s.timeLeft));
+        if (t <= 0) return completeSet({ ...worked, timeLeft: 0 });
         const fx = [];
         if (Math.ceil(t) <= 3 && Math.ceil(t) < Math.ceil(s.timeLeft)) fx.push({ type: 'count', n: Math.ceil(t) });
         else if (it.holdSec >= 20 && Math.ceil(t) === Math.ceil(it.holdSec / 2) && Math.ceil(s.timeLeft) > Math.ceil(t)) fx.push({ type: 'half' });
-        return { ...el, timeLeft: t, fx };
+        return { ...worked, timeLeft: t, fx };
       }
-      return el;
+      // Reps are paced by the demo, so scale by its speed: the same reps earn the same work at 0.5x and 2x.
+      return s.status === 'active' ? addWork(el, dt * (e.rate || 1)) : el;
     }
   }
   return s;
 }
 
-export function summarize(s) {
-  return {
+/** `meta` marks a programme session ({ programmeId, day }, read by habit/today.js) and may carry the routine's `minutes`. */
+export function summarize(s, meta = {}) {
+  const out = {
     durationSec: Math.round(s.elapsed),
-    exercises: s.plan.map((it, k) => ({ id: it.exercise.id, name: it.exercise.name, reps: s.repsByItem[k] })),
+    exercises: s.plan.map((it, k) => ({
+      id: it.exercise.id, name: it.exercise.name, reps: s.repsByItem[k],
+      workSec: Math.round(s.workByItem[k]), setsDone: s.setsByItem[k],
+      // Reps or seconds asked for, with routine overrides: what XP is measured against.
+      planned: it.sets * (isTimed(it) ? it.holdSec : it.reps) * (it.perSide ? 2 : 1),
+    })),
     totalReps: s.totalReps,
   };
+  if (typeof meta.programmeId === 'string' && Number.isInteger(meta.day)) { out.programmeId = meta.programmeId; out.day = meta.day; }
+  if (Number.isFinite(meta.minutes)) out.minutes = meta.minutes;
+  return out;
 }

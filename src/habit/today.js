@@ -50,7 +50,8 @@ export function suggestToday({ routines, history, programme = null, now, tz }) {
     } else if (st.nextDay) waitingDay = st.nextDay;
   }
   if (!primary) {
-    const r = pickToday(routines || [], history || [], dayIdx);
+    // Quick sessions are only ever the alternative, not the suggestion of the day.
+    const r = pickToday((routines || []).filter((x) => !x.quick), history || [], dayIdx);
     if (r) primary = { kind: 'routine', routineId: r.id };
   }
   const quick = quickRoutines(routines).filter((r) => r.id !== primary?.routineId);

@@ -31,7 +31,7 @@ replaces the previous option, so `showExercise(ex)` always shows no cuffs.
 Host events from the app (dispatched on `rootEl`): `gb:avatar` with
 `detail = { avatar: 'self'|'custom', blob?, self?, preview? }` (default `self`).
 - `custom`: `blob` is the user's `.glb`. Without a `blob` the default coach is shown.
-- `self`: `self` is the stored self avatar `{ v: 2, params, skin, hair, outfit }`, or `null` for the default coach
+- `self`: `self` is the stored self avatar `{ v: 3, params, skin, hair, outfit, acc: { head, wrists } }` (a cap hides hair styles it cannot fit; sweatbands are hidden while wrist cuffs are worn), or `null` for the default coach
   (default body params and look). The viewer builds the body from `self.params` (clamped), `self.skin` (sRGB hex) and the
   look with the body engine in `src/body/`, and hands the model to `stage.setAvatarObject`. `preview: true` marks a live
   creator rebuild: when a self avatar is already shown the viewer keeps the user's camera angle/zoom (it only follows the

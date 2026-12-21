@@ -52,14 +52,21 @@ test('every locale bundle loads and has the four sections', async () => {
 });
 
 // English becomes the complete source in A3: these stay `todo` until then, then become hard assertions.
-for (const id of ['el', 'es', 'de', 'sr']) {
-  test(`${id} has every key of en with matching arrays and placeholders`, { todo: 'enabled in A3 when the English source text lands' }, async () => {
+for (const id of ['el', 'es', 'de']) {
+  const complete = ['es', 'de'].includes(id); // translated locales are hard assertions
+  test(`${id} has every key of en with matching arrays and placeholders`, { todo: !complete && 'translation pending' }, async () => {
     await loadLocale(id);
     const problems = compareBundles(getBundle('en'), getBundle(id));
     assert.deepEqual(problems.slice(0, 10), []);
     assert.ok(Object.keys(flatten(getBundle('en'))).length > 0, 'en is still empty');
   });
 }
+
+test('sr has every key of en with matching arrays and placeholders', async () => {
+  await loadLocale('sr');
+  assert.ok(Object.keys(flatten(getBundle('en'))).length > 0, 'en is still empty');
+  assert.deepEqual(compareBundles(getBundle('en'), getBundle('sr')).slice(0, 10), []);
+});
 
 test('es, de and sr show "(beta)" until their safety text is reviewed against the current en hash', () => {
   assert.equal(isBeta('es'), true);

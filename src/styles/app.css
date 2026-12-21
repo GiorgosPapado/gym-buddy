@@ -102,7 +102,7 @@ body { overflow-x: clip; }
   .viewer-box .back, .viewer-box #exit { width: 38px; height: 38px; }
   .vo.top { left: 56px; right: 56px; flex-wrap: nowrap; gap: 6px; min-height: 38px; }
   .vo.top .badge { padding: 4px 10px; font-size: 12px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; min-width: 0; flex: 0 1 auto; }
-  .vo.top .badge.phase { flex: 1 1 0; }
+  .vo.top .badge.phase { flex: 1 1 0; white-space: normal; line-height: 1.2; text-align: center; border-radius: 12px; }
   .vo.bottom { gap: 6px; row-gap: 6px; }
   .vo.bottom .vbtn { width: 38px; height: 38px; font-size: 15px; background: rgba(255,255,255,.2); }
   .vo.bottom .seg { flex: 0 1 auto; padding: 2px; min-width: 0; }
@@ -185,7 +185,7 @@ body { overflow-x: clip; }
 .cr .swatches { max-width: 100%; }
 .cr .chip:focus-visible, .cr .swatch:focus-visible { outline: 3px solid var(--accent); outline-offset: 3px; } /* roving-tabindex radiogroups are keyboard driven */
 .cr-actions { position: sticky; bottom: 0; z-index: 4; display: grid; grid-template-columns: 1.4fr 1fr 1fr; gap: 8px; padding: 10px 0 calc(var(--sab) + 12px); margin-top: 12px; background: linear-gradient(to top, var(--bg) 75%, transparent); }
-.cr-actions .btn { padding: 0 8px; min-width: 0; } .cr-actions .btn:disabled { opacity: .45; cursor: default; }
+.cr-actions .btn { padding: 0 4px; min-width: 0; } .cr-actions .btn:disabled { opacity: .45; cursor: default; }
 @media (min-width: 900px) { .cr .viewer-box { height: calc(100dvh - 40px); max-height: none; } }
 
 /* ---- cuffs (ankle/wrist weights) ---- */

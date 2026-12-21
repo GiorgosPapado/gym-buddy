@@ -205,12 +205,20 @@ export default {
     hairStyle: { none: 'Χωρίς μαλλιά', buzz: 'Πολύ κοντά', short: 'Κοντά', bob: 'Καρέ', topknot: 'Κότσος' },
     hairColor: {
       black: 'Μαύρο', 'dark-brown': 'Σκούρο καστανό', brown: 'Καστανό', blond: 'Ξανθό', auburn: 'Κοκκινωπό', grey: 'Γκρι',
+      platinum: 'Πλατινέ', copper: 'Χάλκινο', blue: 'Μπλε', pink: 'Ροζ',
     },
-    outfit: { 'tank-shorts': 'Αμάνικο + σορτς', 'tee-leggings': 'Κοντομάνικο + κολάν 3/4' },
+    outfit: {
+      'tank-shorts': 'Αμάνικο + σορτς', 'tee-leggings': 'Κοντομάνικο + κολάν 3/4',
+      'longsleeve-joggers': 'Μακρυμάνικο + φόρμα', 'tank-bike-shorts': 'Αμάνικο + ποδηλατικό σορτς', 'tee-joggers': 'Κοντομάνικο + φόρμα',
+    },
     outfitColor: {
       'grey-black': 'Γκρι / μαύρο', 'white-navy': 'Λευκό / μπλε', 'blue-grey': 'Μπλε / γκρι',
       'red-black': 'Κόκκινο / μαύρο', 'green-charcoal': 'Πράσινο / ανθρακί', 'purple-grey': 'Μωβ / γκρι',
+      'orange-navy': 'Πορτοκαλί / μπλε', 'teal-black': 'Πετρόλ / μαύρο', 'pink-charcoal': 'Ροζ / ανθρακί',
+      'yellow-slate': 'Κίτρινο / γκρι', 'sky-white': 'Γαλάζιο / λευκό', 'gold-black': 'Χρυσό / μαύρο',
     },
+    headAccessory: { none: 'Τίποτα', headband: 'Κορδέλα', cap: 'Καπέλο' },
+    wristAccessory: { none: 'Τίποτα', sweatbands: 'Περικάρπια' },
     params: {
       gender: 'Φύλο (0 γυναίκα, 1 άνδρας)', age: 'Ηλικία (έτη)', height: 'Ύψος (εκ.)', weight: 'Βάρος', muscle: 'Μυϊκότητα',
       proportions: 'Αναλογίες σώματος', shoulders: 'Πλάτος ώμων', chest: 'Περίμετρος στήθους', waist: 'Περίμετρος μέσης',

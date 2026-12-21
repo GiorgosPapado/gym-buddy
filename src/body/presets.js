@@ -7,6 +7,7 @@
 // Hair: one rigid Mesh in Head-local space (a child of the Head bone, like the eyes). It is not a SkinnedMesh, so the
 // Rig (which only collects SkinnedMesh) ignores it for ground contact.
 import * as THREE from 'three';
+import { CAP_HAIR_STYLES } from './preset-catalog.js';
 
 const MM = 0.001;
 const HEM_OFFSET = 1 * MM; // garment offset at a hem
@@ -66,11 +67,11 @@ function cacheOf(assets) {
     for (const i of l) { x += P[i * 3]; y += P[i * 3 + 1]; z += P[i * 3 + 2]; }
     return new THREE.Vector3(x / l.length, y / l.length, z / l.length);
   };
-  assets._presetMasks = { n, bi, dom, J, shells: new Map(), hair: new Map() };
+  assets._presetMasks = { n, bi, dom, J, shells: new Map(), hair: new Map(), acc: new Map() };
   return assets._presetMasks;
 }
 
-/** Test accessor: the cached shell topology of a garment kind ('tank' | 'tee' | 'shorts' | 'leggings'); same object on every call. */
+/** Test accessor: the cached shell topology of a garment kind (see GARMENT_OFFSET); same object on every call. */
 export function presetShell(assets, kind) { return garmentShell(assets, kind); }
 /** Test accessor: the cached hair topology of a style ('buzz' | 'short' | 'bob' | 'topknot'); same object on every call. */
 export function presetHairTopology(assets, style) { return hairTopology(assets, style); }
@@ -238,7 +239,10 @@ const NECK_RADIUS = 0.125, NECK_BASE_Y = 0.582, NECK_SCOOP = 0.05, NECK_SCOOP_R0
 // Sleeve length of the tee: the sleeve ends at 40 % of the upper-arm length (shoulder joint -> elbow joint), i.e. a short sleeve
 // that stops well above the elbow.
 const SLEEVE_T = 0.4;
+// The long sleeve covers the whole upper arm and ends at 92 % of the forearm, just short of the wrist.
+const LONG_SLEEVE_T = 0.92;
 
+/** sleeves: false (tank) | 'short' (tee) | 'long' */
 function topMask(assets, sleeves) {
   const C = cacheOf(assets), { bi, dom, n } = C, P = assets.basePos;
   const torso = new Set(['Spine', 'Spine1', 'Spine2', 'LeftShoulder', 'RightShoulder']);
@@ -247,7 +251,11 @@ function topMask(assets, sleeves) {
   for (const [S, s] of [['Left', 'L'], ['Right', 'R']]) {
     const a = C.J(`upperarm01.${s}____head`), e = C.J(`lowerarm01.${s}____head`);
     const len = a.distanceTo(e);
-    armAxis[bi[S + 'Arm']] = { a, u: e.clone().sub(a).normalize(), len };
+    armAxis[bi[S + 'Arm']] = { a, u: e.clone().sub(a).normalize(), len, max: sleeves === 'long' ? Infinity : SLEEVE_T };
+    if (sleeves === 'long') {
+      const w = C.J(`wrist.${s}____head`);
+      armAxis[bi[S + 'ForeArm']] = { a: e, u: w.clone().sub(e).normalize(), len: e.distanceTo(w), max: LONG_SLEEVE_T };
+    }
   }
   for (let v = 0; v < n; v++) {
     const name = assets.meta.bones[dom[v]].name;
@@ -258,7 +266,7 @@ function topMask(assets, sleeves) {
     else if (sleeves && armAxis[dom[v]]) {
       const A = armAxis[dom[v]];
       const t = ((x - A.a.x) * A.u.x + (y - A.a.y) * A.u.y + (z - A.a.z) * A.u.z) / A.len;
-      inside = t <= SLEEVE_T;
+      inside = t <= A.max;
     }
     if (inside) { // neckline: a scoop at the front, a shallow crew at the back
       const dz = z - NECK_AXIS_Z, r = Math.hypot(x, dz);
@@ -303,19 +311,24 @@ function bottomMask(assets, legCut) { // legCut(thighLen, calfLen): cut distance
   return mask;
 }
 
-/** kind: 'tank' | 'tee' | 'shorts' | 'leggings' */
+const TOP_SLEEVES = { tank: false, tee: 'short', longsleeve: 'long' };
+// cut distance along the hip -> knee -> ankle axis, from (thigh length, calf length)
+const LEG_CUTS = {
+  shorts: (L1) => 0.55 * L1,
+  'bike-shorts': (L1) => 0.8 * L1,
+  leggings: (L1, L2) => L1 + 0.5 * L2,
+  joggers: (L1, L2) => L1 + 0.93 * L2,
+};
+
+/** kind: a key of TOP_SLEEVES or LEG_CUTS */
 function garmentShell(assets, kind) {
   const C = cacheOf(assets);
   let s = C.shells.get(kind);
   if (s) return s;
-  let mask;
-  if (kind === 'tank') mask = topMask(assets, false);
-  else if (kind === 'tee') mask = topMask(assets, true);
-  else if (kind === 'shorts') mask = bottomMask(assets, (L1) => 0.55 * L1);
-  else mask = bottomMask(assets, (L1, L2) => L1 + 0.5 * L2);
+  const waistband = kind in LEG_CUTS;
+  const mask = waistband ? bottomMask(assets, LEG_CUTS[kind]) : topMask(assets, TOP_SLEEVES[kind]);
   // The waist cut of the bottoms (where the Hips bone meets the spine) is a waistband: it keeps the full offset, so it sits
   // proud of the top and is the one visible seam. Only the leg hems taper.
-  const waistband = kind === 'shorts' || kind === 'leggings';
   s = makeShell(assets, mask, waistband ? (i, v) => C.dom[v] !== C.bi.Hips && C.dom[v] !== C.bi.Spine : undefined, null,
     waistband ? (p) => isCleft(C, assets, p, WAIST_Y - 0.04, WAIST_Y + 0.01) : (p) => isCleft(C, assets, p, -1, TOP_HEM_Y + 0.03));
   // per-vertex skin weights (normalised per position, like getRenderSkin)
@@ -336,8 +349,13 @@ function garmentShell(assets, kind) {
 const OUTFIT_KINDS = {
   'tank-shorts': { top: 'tank', bottom: 'shorts' },
   'tee-leggings': { top: 'tee', bottom: 'leggings' },
+  'longsleeve-joggers': { top: 'longsleeve', bottom: 'joggers' },
+  'tank-bike-shorts': { top: 'tank', bottom: 'bike-shorts' },
+  'tee-joggers': { top: 'tee', bottom: 'joggers' },
 };
-const GARMENT_OFFSET = { tank: 4 * MM, tee: 4 * MM, shorts: 5 * MM, leggings: 4.5 * MM };
+const GARMENT_OFFSET = {
+  tank: 4 * MM, tee: 4 * MM, longsleeve: 4 * MM, shorts: 5 * MM, 'bike-shorts': 4.5 * MM, leggings: 4.5 * MM, joggers: 6 * MM,
+};
 
 function makeGarment(assets, pos, nrm, kind, color, name) {
   const shell = garmentShell(assets, kind);
@@ -379,6 +397,230 @@ export function buildGarments(assets, pos, nrm, outfit) {
   ];
 }
 
+// ---- accessories -----------------------------------------------------------------------------------------------------------
+// Headband, cap and sweatbands: rigid meshes in bone-local space (like the hair), so the Rig never counts them for ground
+// contact. Each vertex is defined by a ray cast once on the unmorphed base mesh (triangle + barycentric weights); on a
+// morphed body the same surface point is re-evaluated and pushed out along the skin normal. So they fit every body variant
+// and their topology never depends on the sliders.
+
+/** Farthest hit of the ray o + d*t (t > 0) on `tris`: [a, b, c, wa, wb, wc, y] or null. */
+function raycast(P, tris, o, d) {
+  let best = -1, hit = null;
+  const [dx, dy, dz] = d;
+  for (let t = 0; t < tris.length; t += 3) {
+    const a = tris[t] * 3, b = tris[t + 1] * 3, c = tris[t + 2] * 3;
+    const e1x = P[b] - P[a], e1y = P[b + 1] - P[a + 1], e1z = P[b + 2] - P[a + 2];
+    const e2x = P[c] - P[a], e2y = P[c + 1] - P[a + 1], e2z = P[c + 2] - P[a + 2];
+    const px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x;
+    const det = e1x * px + e1y * py + e1z * pz;
+    if (Math.abs(det) < 1e-12) continue;
+    const sx = o[0] - P[a], sy = o[1] - P[a + 1], sz = o[2] - P[a + 2];
+    const u = (sx * px + sy * py + sz * pz) / det;
+    if (u < -1e-6 || u > 1 + 1e-6) continue;
+    const qx = sy * e1z - sz * e1y, qy = sz * e1x - sx * e1z, qz = sx * e1y - sy * e1x;
+    const v = (dx * qx + dy * qy + dz * qz) / det;
+    if (v < -1e-6 || u + v > 1 + 1e-6) continue;
+    const dist = (e2x * qx + e2y * qy + e2z * qz) / det;
+    if (dist > best) { best = dist; hit = [tris[t], tris[t + 1], tris[t + 2], 1 - u - v, u, v, o[1] + dy * dist]; }
+  }
+  return hit;
+}
+
+function trianglesOf(assets, boneNames) {
+  const C = cacheOf(assets), { posIndex, index } = assets;
+  const ok = new Set(boneNames.map((n) => C.bi[n]));
+  const out = [];
+  for (let t = 0; t < index.length; t += 3) {
+    const a = posIndex[index[t]], b = posIndex[index[t + 1]], c = posIndex[index[t + 2]];
+    if (ok.has(C.dom[a]) && ok.has(C.dom[b]) && ok.has(C.dom[c])) out.push(a, b, c);
+  }
+  return out;
+}
+
+/** Morphed surface point of a hit, plus its interpolated unit normal. */
+function surfacePoint(hit, pos, nrm) {
+  const [a, b, c, wa, wb, wc] = hit;
+  const mix = (arr, k) => arr[a * 3 + k] * wa + arr[b * 3 + k] * wb + arr[c * 3 + k] * wc;
+  const p = [mix(pos, 0), mix(pos, 1), mix(pos, 2)], n = [mix(nrm, 0), mix(nrm, 1), mix(nrm, 2)];
+  const l = Math.hypot(...n) || 1;
+  return { p, n: n.map((x) => x / l) };
+}
+
+function gridIndex(tris, base, cols, rows) { // closed in azimuth (cols wraps), open in rows
+  for (let r = 0; r + 1 < rows; r++) {
+    for (let i = 0; i < cols; i++) {
+      const a = base + r * cols + i, b = base + r * cols + ((i + 1) % cols), c = a + cols, d = b + cols;
+      tris.push(a, b, c, b, d, c);
+    }
+  }
+}
+
+const HEAD_SEG = 40; // azimuth samples around the head
+const HEAD_CENTRE_Y = 0.74; // the head rays start on the skull axis at this base-mesh height
+// lower edge of the headband / cap, base-mesh height by |azimuth| (0 = forehead); both stay above the ears (y <= 0.735)
+const BAND_LINE = [[0, 0.793], [0.7, 0.786], [1.2, 0.768], [1.66, 0.753], [2.3, 0.728], [Math.PI, 0.714]];
+const CAP_LINE = [[0, 0.806], [0.7, 0.799], [1.2, 0.772], [1.66, 0.755], [2.3, 0.742], [Math.PI, 0.736]];
+const BAND_ROWS = [[0, 0], [0.008, 1.5], [0.019, 1.5], [0.027, 0]]; // [height above the line, extra offset mm]
+const CAP_ROWS = 10;
+// The brim is flipped up (cycling-cap style): a flat peak reaches 4 cm into the mat in face-down exercises.
+const BRIM_AZIMUTH = 0.95, BRIM_LENGTH = 0.042, BRIM_FORWARD = 0.35, BRIM_UP = 0.85, BRIM_ROWS = 3;
+
+/** Head rays of an accessory ('headband' | 'cap'), cached per asset set: rows of HEAD_SEG hits. */
+function headRays(assets, kind) {
+  const C = cacheOf(assets);
+  let r = C.acc.get(kind);
+  if (r) return r;
+  const P = assets.basePos, tris = trianglesOf(assets, ['Head']), cz = skullAxisZ(assets);
+  const o = [0, HEAD_CENTRE_Y, cz];
+  const cast = (az, el) => raycast(P, tris, o, [Math.sin(az) * Math.cos(el), Math.sin(el), Math.cos(az) * Math.cos(el)]);
+  const elevationAt = (az, y) => { // the hit height rises with the elevation: bisection
+    let lo = -0.6, hi = 1.45;
+    for (let k = 0; k < 24; k++) { const mid = (lo + hi) / 2, h = cast(az, mid); if (h && h[6] < y) lo = mid; else hi = mid; }
+    return hi;
+  };
+  const azimuths = Array.from({ length: HEAD_SEG }, (_, i) => (i / HEAD_SEG) * Math.PI * 2 - Math.PI);
+  const rows = [];
+  if (kind === 'headband') {
+    for (const [dy] of BAND_ROWS) rows.push(azimuths.map((az) => cast(az, elevationAt(az, piecewise(BAND_LINE, Math.abs(az)) + dy))));
+  } else {
+    const rim = azimuths.map((az) => elevationAt(az, piecewise(CAP_LINE, Math.abs(az))));
+    for (let j = 0; j < CAP_ROWS; j++) {
+      const f = j / CAP_ROWS;
+      rows.push(azimuths.map((az, i) => cast(az, lerp(rim[i], Math.PI / 2, f))));
+    }
+    rows.apex = cast(0, Math.PI / 2);
+  }
+  r = { rows, azimuths };
+  C.acc.set(kind, r);
+  return r;
+}
+
+function accessoryMesh(name, position, tris, color) {
+  const g = new THREE.BufferGeometry();
+  g.setAttribute('position', new THREE.BufferAttribute(Float32Array.from(position), 3));
+  g.setIndex(new THREE.BufferAttribute(Uint16Array.from(tris), 1));
+  g.computeVertexNormals();
+  g.computeBoundingSphere();
+  g.computeBoundingBox();
+  const material = pooledMaterial(`acc:${color}`, () => new THREE.MeshStandardMaterial({
+    color: new THREE.Color(color), roughness: 0.82, metalness: 0, envMapIntensity: 0.5, side: THREE.DoubleSide,
+  }));
+  const mesh = new THREE.Mesh(g, material);
+  mesh.name = name;
+  mesh.userData.noContact = true;
+  return mesh;
+}
+
+/** Offset of the hair shell of `style` at a normal height ny (0 without hair). */
+function hairThickness(style, ny) {
+  const t = THICKNESS[style];
+  return t ? lerp(t[0], t[1], smooth(0.4, 0.95, ny)) : 0;
+}
+
+function headband(assets, pos, nrm, origin, hairStyle, color) {
+  const { rows } = headRays(assets, 'headband');
+  const position = [], tris = [];
+  rows.forEach((row, j) => {
+    for (const hit of row) {
+      const { p, n } = surfacePoint(hit, pos, nrm);
+      const off = (hairThickness(hairStyle, n[1]) + 2.5 + BAND_ROWS[j][1]) * MM;
+      position.push(p[0] + n[0] * off - origin.x, p[1] + n[1] * off - origin.y, p[2] + n[2] * off - origin.z);
+    }
+  });
+  gridIndex(tris, 0, HEAD_SEG, rows.length);
+  return accessoryMesh('SelfHeadband', position, tris, color);
+}
+
+function cap(assets, pos, nrm, origin, hairStyle, color) {
+  const { rows, azimuths } = headRays(assets, 'cap');
+  const position = [], tris = [];
+  const put = (hit) => {
+    const { p, n } = surfacePoint(hit, pos, nrm);
+    // 4.5 mm over the hair: the cap's flat facets sag between samples, and less than that lets the hair speckle through
+    const off = (hairThickness(hairStyle, n[1]) + 4.5 + 2 * smooth(0.3, 0.9, n[1])) * MM;
+    position.push(p[0] + n[0] * off - origin.x, p[1] + n[1] * off - origin.y, p[2] + n[2] * off - origin.z);
+  };
+  for (const row of rows) row.forEach(put);
+  gridIndex(tris, 0, HEAD_SEG, rows.length);
+  const apex = position.length / 3;
+  put(rows.apex);
+  const last = (rows.length - 1) * HEAD_SEG;
+  for (let i = 0; i < HEAD_SEG; i++) tris.push(last + i, last + ((i + 1) % HEAD_SEG), apex);
+  // brim: strips running up and forward from the front part of the rim, longest in the middle
+  const front = azimuths.map((az, i) => i).filter((i) => Math.abs(azimuths[i]) <= BRIM_AZIMUTH);
+  const base = position.length / 3;
+  for (let j = 1; j <= BRIM_ROWS; j++) {
+    const f = j / BRIM_ROWS;
+    for (const i of front) {
+      const az = azimuths[i], len = BRIM_LENGTH * Math.sqrt(Math.max(0, Math.cos((az / BRIM_AZIMUTH) * (Math.PI / 2))));
+      position.push(position[i * 3] + Math.sin(az) * len * BRIM_FORWARD * f, position[i * 3 + 1] + len * BRIM_UP * f, position[i * 3 + 2] + len * BRIM_FORWARD * f);
+    }
+  }
+  const M = front.length, at = (j, k) => (j === 0 ? front[k] : base + (j - 1) * M + k);
+  for (let j = 0; j < BRIM_ROWS; j++) {
+    for (let k = 0; k + 1 < M; k++) tris.push(at(j, k), at(j + 1, k), at(j, k + 1), at(j, k + 1), at(j + 1, k), at(j + 1, k + 1));
+  }
+  return accessoryMesh('SelfCap', position, tris, color);
+}
+
+const WRIST_SEG = 24;
+const SWEATBAND_ROWS = [[0.8, 5], [0.825, 7], [0.905, 7], [0.93, 5]]; // [fraction elbow -> wrist, offset mm]; above the sleeve
+const SWEATBAND_ROUND = 0.8; // each ring is at least this share of its widest radius: the wrist twists more than the band
+
+function wristRays(assets, S, s) {
+  const C = cacheOf(assets), key = `wrist:${S}`;
+  let r = C.acc.get(key);
+  if (r) return r;
+  const tris = trianglesOf(assets, [`${S}ForeArm`, `${S}Hand`]);
+  const e = C.J(`lowerarm01.${s}____head`), w = C.J(`wrist.${s}____head`);
+  const u = w.clone().sub(e).normalize();
+  const e1 = new THREE.Vector3(0, 0, 1).addScaledVector(u, -u.z).normalize(), e2 = new THREE.Vector3().crossVectors(u, e1);
+  r = SWEATBAND_ROWS.map(([f]) => Array.from({ length: WRIST_SEG }, (_, i) => {
+    const a = (i / WRIST_SEG) * Math.PI * 2;
+    const d = e1.clone().multiplyScalar(Math.cos(a)).addScaledVector(e2, Math.sin(a));
+    return raycast(assets.basePos, tris, e.clone().lerp(w, f).toArray(), d.toArray());
+  }));
+  C.acc.set(key, r);
+  return r;
+}
+
+function sweatband(assets, pos, nrm, origin, S, s, color) {
+  const rings = wristRays(assets, S, s);
+  const position = [], tris = [];
+  rings.forEach((ring, j) => {
+    const pts = ring.map((hit) => new THREE.Vector3(...surfacePoint(hit, pos, nrm).p));
+    const c = pts.reduce((sum, p) => sum.add(p), new THREE.Vector3()).divideScalar(pts.length);
+    const rMax = Math.max(...pts.map((p) => p.distanceTo(c)));
+    for (const p of pts) {
+      const d = p.sub(c), len = d.length();
+      d.setLength(Math.max(len, rMax * SWEATBAND_ROUND) + SWEATBAND_ROWS[j][1] * MM).add(c).sub(origin);
+      position.push(d.x, d.y, d.z);
+    }
+  });
+  gridIndex(tris, 0, WRIST_SEG, rings.length);
+  return accessoryMesh('SelfSweatband', position, tris, color);
+}
+
+/**
+ * @param {object} look normalizeLook() output
+ * @param {Record<string, THREE.Vector3>} origins bind-pose world positions of the bones Head, LeftForeArm, RightForeArm
+ * @returns {Array<{ bone: string, mesh: THREE.Mesh }>} meshes in bone-local space, to be added to the named bones
+ */
+export function buildAccessories(assets, pos, nrm, look, origins) {
+  const out = [];
+  const { head, wrists } = look.acc;
+  if (head === 'headband') out.push({ bone: 'Head', mesh: headband(assets, pos, nrm, origins.Head, look.hair.style, look.outfit.top) });
+  if (head === 'cap' && CAP_HAIR_STYLES.includes(look.hair.style)) {
+    out.push({ bone: 'Head', mesh: cap(assets, pos, nrm, origins.Head, look.hair.style, look.outfit.bottom) });
+  }
+  if (wrists === 'sweatbands') {
+    for (const [S, s] of [['Left', 'L'], ['Right', 'R']]) {
+      out.push({ bone: `${S}ForeArm`, mesh: sweatband(assets, pos, nrm, origins[`${S}ForeArm`], S, s, look.outfit.top) });
+    }
+  }
+  return out;
+}
+
 // ---- hair ----------------------------------------------------------------------------------------------------------------
 // Hairline: base-mesh height as a function of |azimuth| around the head axis (0 = forehead, PI/2 = temple, ~1.7-1.85 = ear,
 // PI = nape). The ears sit at y 0.707-0.735, azimuth 1.67-1.83, so the curve stays above 0.745 there; in front of the ear it
@@ -393,6 +635,15 @@ const HAIRLINE = {
 // cranium; the middle of that extent is the skull axis (cz) that the hairline azimuth is measured around. Chosen by eye as a
 // band that crosses the whole skull depth at the level of the forehead point of the hairlines (0.79-0.797).
 const BROW_Y0 = 0.76, BROW_Y1 = 0.8;
+function skullAxisZ(assets) {
+  const C = cacheOf(assets), P = assets.basePos;
+  let zLo = Infinity, zHi = -Infinity;
+  for (let v = 0; v < C.n; v++) {
+    const y = P[v * 3 + 1];
+    if (C.dom[v] === C.bi.Head && y > BROW_Y0 && y < BROW_Y1) { zLo = Math.min(zLo, P[v * 3 + 2]); zHi = Math.max(zHi, P[v * 3 + 2]); }
+  }
+  return (zLo + zHi) / 2;
+}
 // (HAIRLINE knots above were tuned by eye per style: each curve stays above 0.745 in the ear region, as its comment says,
 // and the hair-coverage test (>= 99 % of a slightly lifted natural hairline) pins them.)
 // thickness [mm] on the sides/back (normal not pointing up) and on top; the occiput stays <= 6 mm
@@ -410,10 +661,7 @@ function hairTopology(assets, style) {
   const head = bi.Head;
   const headIds = [];
   for (let v = 0; v < n; v++) if (dom[v] === head) headIds.push(v);
-  // skull axis: centre of the cranium in z, from the head positions at the height of the brow
-  let zLo = Infinity, zHi = -Infinity;
-  for (const v of headIds) { const y = P[v * 3 + 1]; if (y > BROW_Y0 && y < BROW_Y1) { zLo = Math.min(zLo, P[v * 3 + 2]); zHi = Math.max(zHi, P[v * 3 + 2]); } }
-  const cz = (zLo + zHi) / 2;
+  const cz = skullAxisZ(assets); // skull axis: centre of the cranium in z, at the height of the brow
   const phi = new Float32Array(n);
   const f = new Float32Array(n).fill(-1); // signed height above the hairline (head positions only)
   const isHead = new Uint8Array(n);

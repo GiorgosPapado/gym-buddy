@@ -176,14 +176,21 @@ export function createCuffs(rig, avatarObject, { on, fraction = CUFF_FRACTION } 
   root.cuffs = cuffs;
   root.on = on;
   let disposed = false;
+  // the coach's sweatbands sit where the wrist cuffs go: hidden while the cuffs are on
+  const showSweatbands = (visible) => {
+    if (on !== 'wrists') return;
+    for (const c of cuffs) for (const o of c.bone.children) if (o.name === 'SelfSweatband') o.visible = visible;
+  };
   root.attach = () => {
     if (disposed) return;
     for (const c of cuffs) if (c.group.parent !== c.bone) c.bone.add(c.group);
+    showSweatbands(false);
   };
-  root.detach = () => { for (const c of cuffs) c.group.removeFromParent(); };
+  root.detach = () => { for (const c of cuffs) c.group.removeFromParent(); showSweatbands(true); };
   root.dispose = () => {
     if (disposed) return;
     disposed = true;
+    showSweatbands(true);
     for (const c of cuffs) { c.group.removeFromParent(); disposeObject(c.group); }
     root.clear();
     root.removeFromParent();

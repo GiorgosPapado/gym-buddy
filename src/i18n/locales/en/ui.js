@@ -205,12 +205,20 @@ export default {
     hairStyle: { none: 'No hair', buzz: 'Buzz cut', short: 'Short', bob: 'Bob', topknot: 'Top knot' },
     hairColor: {
       black: 'Black', 'dark-brown': 'Dark brown', brown: 'Brown', blond: 'Blond', auburn: 'Auburn', grey: 'Grey',
+      platinum: 'Platinum', copper: 'Copper', blue: 'Blue', pink: 'Pink',
     },
-    outfit: { 'tank-shorts': 'Tank top + shorts', 'tee-leggings': 'T-shirt + 3/4 leggings' },
+    outfit: {
+      'tank-shorts': 'Tank top + shorts', 'tee-leggings': 'T-shirt + 3/4 leggings',
+      'longsleeve-joggers': 'Long sleeves + joggers', 'tank-bike-shorts': 'Tank top + bike shorts', 'tee-joggers': 'T-shirt + joggers',
+    },
     outfitColor: {
       'grey-black': 'Grey / black', 'white-navy': 'White / navy', 'blue-grey': 'Blue / grey',
       'red-black': 'Red / black', 'green-charcoal': 'Green / charcoal', 'purple-grey': 'Purple / grey',
+      'orange-navy': 'Orange / navy', 'teal-black': 'Teal / black', 'pink-charcoal': 'Pink / charcoal',
+      'yellow-slate': 'Yellow / slate', 'sky-white': 'Sky blue / white', 'gold-black': 'Gold / black',
     },
+    headAccessory: { none: 'Nothing', headband: 'Headband', cap: 'Cap' },
+    wristAccessory: { none: 'Nothing', sweatbands: 'Sweatbands' },
     params: {
       gender: 'Sex (0 female, 1 male)', age: 'Age (years)', height: 'Height (cm)', weight: 'Weight', muscle: 'Muscle',
       proportions: 'Body proportions', shoulders: 'Shoulder width', chest: 'Chest girth', waist: 'Waist girth',
