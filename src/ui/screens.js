@@ -1,0 +1,142 @@
+// HTML builders for the Today, Progress and programme screens. Pure (no DOM, clock injected); app.js binds the events.
+import { t, fmtDate } from '../i18n/index.js';
+import { suggestToday, programmeStatus, quickRoutines } from '../habit/today.js';
+import { dailyStreak } from '../habit/streak.js';
+import { weekProgress, normalizeGoal, MIN_WEEKLY_GOAL, MAX_WEEKLY_GOAL } from '../habit/goals.js';
+import { badges } from '../habit/badges.js';
+import { levelOf, sessionCounts } from '../progress/score.js';
+
+const CIRC = 2 * Math.PI * 52;
+const BADGE_ICONS = { sessions: '🏋️', streak: '🔥', weeks: '📅' };
+const DATE_OPTS = { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
+const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const fmtTime = (sec) => { sec = Math.max(0, Math.round(sec || 0)); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; };
+const levelName = (k) => (['beginner', 'intermediate', 'advanced'].includes(k) ? t(`level.${k}`) : '');
+
+export const routinesOf = (D) => D.ALL_ROUTINES || D.ROUTINES || [];
+export const programmesOf = (D) => D.PROGRAMMES || [];
+const routineById = (D, id) => routinesOf(D).find((r) => r.id === id);
+const programmeById = (D, id) => programmesOf(D).find((p) => p.id === id);
+
+export const programmeWorkoutHash = (programmeId, day) => `#/workout/p::${programmeId}::${day}`;
+
+/**
+ * Resolves a workout parameter `p::<programmeId>::<day>`. Only the next day of a programme, once unlocked, can be run.
+ * @returns {{programmeId:string, day:number, routine:object}|null}
+ */
+export function programmeSession(D, param, history, now, tz) {
+  const [, id, dayText] = param.split('::');
+  const programme = programmeById(D, id);
+  if (!programme) return null;
+  const st = programmeStatus(programme, history, now, tz);
+  const day = Number(dayText);
+  if (!st.unlocked || st.nextDay !== day) return null;
+  const routine = routineById(D, programme.days[day - 1]?.routineId);
+  return routine ? { programmeId: id, day, routine } : null;
+}
+
+/** A programme day only counts when the workout was finished, or enough of it was done to count as a session. */
+export const countsForProgramme = (finished, entry) => finished || sessionCounts(entry);
+
+/** The name of a history entry in the active language; the stored name is the fallback. */
+export function historyName(D, entry) {
+  const id = String(entry.routineId || '');
+  const found = id.startsWith('ex::') ? D.byId(id.slice(4)) : routineById(D, id);
+  return found?.name || entry.name || t('history.defaultName');
+}
+
+export function routineCard(r) {
+  return `<a class="card routine" href="#/routine/${esc(r.id)}"><span class="ri" aria-hidden="true">${r.icon}</span><h3>${esc(r.name)}</h3><p class="muted">${esc(t('routines.meta', { minutes: r.minutes, count: r.items.length }))}</p><span class="pill lvl-${esc(r.level)}">${levelName(r.level)}</span></a>`;
+}
+
+function ring(ratio, big) {
+  return `<div class="ring goal-ring"><svg viewBox="0 0 120 120" aria-hidden="true"><circle class="ring-bg" cx="60" cy="60" r="52"/><circle class="ring-fg" cx="60" cy="60" r="52" stroke-dasharray="${CIRC}" stroke-dashoffset="${CIRC * (1 - ratio)}"/></svg><div class="ring-t"><b>${big}</b></div></div>`;
+}
+
+function weekCard(history, goal, now, tz) {
+  const w = weekProgress(history, now, goal, tz);
+  return `<a class="card week" href="#/progress">${ring(w.ratio, `${w.done}/${w.goal}`)}<div><h3>${t('today.week')}</h3><p class="muted">${t('today.goalProgress', { done: w.done, goal: w.goal })}</p>${w.met ? `<p class="met">${t('today.goalMet')}</p>` : ''}</div></a>`;
+}
+
+export function programmeCard(p, history, now, tz, active = false) {
+  const st = programmeStatus(p, history, now, tz);
+  const total = p.days.length;
+  const meta = active ? t('programme.progress', { done: st.doneDays.length, total }) : t('programme.meta', { weeks: p.weeks, days: p.daysPerWeek });
+  return `<a class="card prg" href="#/programme/${esc(p.id)}"><span class="ri" aria-hidden="true">${p.icon}</span><div><h3>${esc(p.name)}</h3><p class="muted">${esc(meta)}</p>${active ? `<progress max="${total}" value="${st.doneDays.length}"></progress>` : ''}</div></a>`;
+}
+
+export function todayHtml({ D, history, habit, programmeState, now, tz }) {
+  const programme = programmeState ? programmeById(D, programmeState.id) : null;
+  const s = suggestToday({ routines: routinesOf(D), history, programme, now, tz });
+  const main = s.primary && routineById(D, s.primary.routineId);
+  const hour = new Date(now).getHours();
+  const greet = t(hour < 12 ? 'greet.morning' : hour < 20 ? 'greet.afternoon' : 'greet.evening');
+  const streak = dailyStreak(history, now, tz).current;
+  let hero = '';
+  if (main) {
+    const isProgramme = s.primary.kind === 'programme';
+    const href = isProgramme ? programmeWorkoutHash(s.primary.programmeId, s.primary.day) : `#/workout/${esc(main.id)}`;
+    const label = isProgramme ? t('today.programmeDay', { programme: programme.name, day: s.primary.day }) : t('today.suggestion');
+    hero = `<a class="card hero" href="${href}"><span class="pill wrap">${esc(label)}</span><h2>${main.icon} ${esc(main.name)}</h2><p>${esc(main.goal)} · ${t('common.minutes', { count: main.minutes })} · ${levelName(main.level)}</p><span class="btn primary">${t('today.start')}</span></a>`;
+  }
+  // The suggested quick session leads the list.
+  const quick = quickRoutines(routinesOf(D)).filter((r) => r.quick).sort((a, b) => (b.id === s.quick) - (a.id === s.quick));
+  const finished = programme && programmeStatus(programme, history, now, tz).finished;
+  return `<header class="hd"><div><p class="muted">${greet}!</p><h1>${t('today.title')}</h1></div>${streak ? `<span class="pill streak" title="${t('today.streak')}" aria-label="${t('today.streak')}: ${streak}">🔥 ${streak}</span>` : ''}</header>
+    ${s.waitingDay ? `<p class="hint">${t('programme.tomorrow', { day: s.waitingDay })}</p>` : ''}${finished ? `<p class="hint">${t('programme.finished')}</p>` : ''}
+    ${hero}
+    ${weekCard(history, habit.weeklyGoal, now, tz)}
+    ${quick.length ? `<h2 class="sec">${t('today.quick')}</h2><div class="hscroll">${quick.map(routineCard).join('')}</div>` : ''}
+    ${programme ? `<h2 class="sec">${t('programme.mine')}</h2>${programmeCard(programme, history, now, tz, true)}`
+    : programmesOf(D).length ? `<h2 class="sec">${t('programme.title')}</h2><a class="card" href="#/library"><h3>${t('programme.browse')}</h3><p class="muted">${t('programme.browseText')}</p></a>` : ''}`;
+}
+
+export function progressHtml({ D, history, habit, progress, now, tz }) {
+  const goal = normalizeGoal(habit.weeklyGoal);
+  const streak = dailyStreak(history, now, tz);
+  const xp = Object.entries(progress.xp || {}).sort((a, b) => b[1] - a[1]);
+  const totalXp = xp.reduce((n, [, v]) => n + v, 0);
+  const stat = (value, key) => `<div><b>${value}</b><span>${t(`progress.${key}`)}</span></div>`;
+  const levels = xp.slice(0, 5).map(([id, v]) => (D.byId(id) ? `<a class="card row" href="#/exercise/${esc(id)}"><h3>${esc(D.byId(id).name)}</h3><span class="pill">${t('progress.level', { n: levelOf(v) })}</span></a>` : '')).join('');
+  return `<header class="hd"><h1>${t('progress.title')}</h1></header>
+    ${weekCard(history, goal, now, tz)}
+    <div class="card goal"><div><h3>${t('progress.goal')}</h3><p class="muted">${t('progress.goalUnit')}</p></div>
+      <div class="stepper"><button type="button" class="icon-btn" data-goal="${goal - 1}" aria-label="${t('progress.less')}" ${goal <= MIN_WEEKLY_GOAL ? 'disabled' : ''}>−</button><b aria-live="polite">${goal}</b><button type="button" class="icon-btn" data-goal="${goal + 1}" aria-label="${t('progress.more')}" ${goal >= MAX_WEEKLY_GOAL ? 'disabled' : ''}>+</button></div></div>
+    <div class="stats">${stat(streak.current, 'streak')}${stat(streak.best, 'best')}${stat(history.length, 'workouts')}${stat(history.reduce((a, x) => a + (x.totalReps || 0), 0), 'reps')}${stat(`🪙 ${progress.gold?.earned || 0}`, 'gold')}${stat(totalXp, 'xp')}</div>
+    <h2 class="sec">${t('progress.levels')}</h2>${levels ? `<div class="list">${levels}</div>` : `<p class="muted">${t('progress.noLevels')}</p>`}
+    <h2 class="sec">${t('progress.badges')}</h2><ul class="badges">${badges(history, now, tz).map((b) => `<li class="${b.earned ? 'on' : ''}"><span aria-hidden="true">${BADGE_ICONS[b.group]}</span><b>${t(`badge.${b.id}`)}</b><small>${b.earned ? t('progress.earned') : `${Math.min(b.value, b.target)}/${b.target}`}</small></li>`).join('')}</ul>
+    <h2 class="sec">${t('progress.history')}</h2>
+    <div class="list">${history.length ? history.map((x) => `<div class="card"><div class="row"><h3>${esc(historyName(D, x))}</h3><span class="muted">${fmtTime(x.durationSec)}</span></div><p class="muted">${esc(t('history.entry', { date: fmtDate(new Date(x.date), DATE_OPTS), exercises: x.exercises?.length || 0, reps: x.totalReps || 0 }))}</p></div>`).join('') : `<p class="empty">${t('history.empty')}</p>`}</div>`;
+}
+
+/** Body of the programme screen (without the header). Returns null for an unknown id. */
+export function programmeHtml({ D, id, history, programmeState, now, tz }) {
+  const p = programmeById(D, id);
+  if (!p) return null;
+  const st = programmeStatus(p, history, now, tz);
+  const active = programmeState?.id === p.id;
+  const total = p.days.length;
+  let action;
+  if (st.finished) action = `<p class="hint">${t('programme.finished')}</p>`;
+  else if (!active) action = `<button type="button" class="btn primary big" data-enrol="${esc(p.id)}">${t('programme.start')}</button>`;
+  else if (st.unlocked) action = `<a class="btn primary big" href="${programmeWorkoutHash(p.id, st.nextDay)}">${t('programme.startDay', { day: st.nextDay })}</a>`;
+  else action = `<p class="hint">${t('programme.tomorrow', { day: st.nextDay })}</p>`;
+  const perWeek = p.daysPerWeek || 3;
+  const weeks = [];
+  for (let w = 0; w * perWeek < total; w++) {
+    const rows = p.days.slice(w * perWeek, (w + 1) * perWeek).map((d, i) => {
+      const day = w * perWeek + i + 1;
+      const r = routineById(D, d.routineId);
+      const done = st.doneDays.includes(day);
+      const state = done ? t('programme.done') : day === st.nextDay ? t('programme.next') : '';
+      return `<li><a class="card row day ${done ? 'done' : ''}" href="#/routine/${esc(d.routineId)}"><div><p class="muted">${t('programme.day', { day })}</p><h3>${esc(r?.name || d.routineId)}</h3></div>${state ? `<span class="pill">${done ? '✓ ' : ''}${state}</span>` : ''}</a></li>`;
+    }).join('');
+    weeks.push(`<h2 class="sec">${t('programme.week', { n: w + 1 })}</h2><ol class="list steps-list">${rows}</ol>`);
+  }
+  return {
+    title: `${p.icon} ${p.name}`,
+    body: `<p class="muted">${esc(p.goal)} · ${esc(t('programme.meta', { weeks: p.weeks, days: p.daysPerWeek }))}</p>
+      <p>${t('programme.progress', { done: st.doneDays.length, total })}</p>${action}${weeks.join('')}
+      ${active ? `<button type="button" class="btn danger big" data-leave>${t('programme.leave')}</button>` : ''}`,
+  };
+}

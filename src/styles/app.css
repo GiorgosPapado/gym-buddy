@@ -211,3 +211,27 @@ body { overflow-x: clip; }
 .cuff-tag.starter { color: var(--accent2); border-color: var(--accent2); }
 .cuff-tag.caution { color: var(--warn); border-color: var(--warn); }
 .cuff-row { margin: 8px 0; }
+
+/* ---- today / progress / programmes ---- */
+.pill.wrap { white-space: normal; }
+.week { display: flex; align-items: center; gap: 14px; margin: 12px 0; }
+.goal-ring { flex: none; width: 84px; height: 84px; } .goal-ring .ring-t b { font-size: 22px; }
+.met { color: var(--accent2); font-weight: 700; }
+.goal { display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px; }
+.stepper { display: flex; align-items: center; gap: 12px; } .stepper b { min-width: 24px; text-align: center; font-size: 22px; font-variant-numeric: tabular-nums; }
+.icon-btn:disabled { opacity: .4; cursor: default; }
+.prg { display: flex; align-items: center; gap: 12px; } .prg > div { flex: 1; min-width: 0; } .prg .ri { font-size: 30px; }
+.prg progress { width: 100%; height: 8px; accent-color: var(--accent); }
+.day.done { opacity: .65; }
+.badges { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 10px; }
+.badges li { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; padding: 10px 6px; border-radius: var(--r); background: var(--card); border: 1px solid var(--line); overflow-wrap: anywhere; }
+.badges li span { font-size: 26px; filter: grayscale(1); opacity: .45; } .badges li b { font-size: 13px; line-height: 1.25; } .badges li small { color: var(--muted); }
+.badges li.on { border-color: var(--accent); } .badges li.on span { filter: none; opacity: 1; }
+.stats b { overflow-wrap: anywhere; }
+/* Phones: the creator has one row of view buttons and no top badges, so the preview keeps far more of the box. */
+@media (max-width: 600px) {
+  .cr .viewer-box.cr-box { height: min(48dvh, 420px); min-height: 280px; max-height: none; }
+  .cr .viewer-box.cr-box .stage { top: 0; bottom: 62px; }
+  .cr-box .vo.bottom { bottom: 6px; }
+  .cr-box .vo.bottom .seg button { min-height: 44px; }
+}
