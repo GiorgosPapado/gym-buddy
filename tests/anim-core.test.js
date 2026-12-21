@@ -1,3 +1,4 @@
+import './support/el.js';
 // Pins the core-group animations (floor contact, planted-limb drift, timing) on every avatar, cuffs off and on,
 // plus the supine-heel-tap 90-degree knee and the dead-bug cuff arm-reach change. Needs the GLB/body assets.
 // Run: node --test tests/anim-core.test.js
@@ -7,8 +8,13 @@ import * as THREE from 'three';
 import { AVATARS, setupAvatar } from './support/avatars.js';
 import { getAnimation } from '../src/anim/index.js';
 import core from '../src/anim/core.js';
-import exercises from '../src/data/exercises/core.js';
+import coreDefs from '../src/data/exercises/core.js';
+import { EXERCISES } from '../src/data/exercises/index.js';
 import { CUFF_SAFETY, CUFF_ACL } from '../src/data/cuffs.js';
+
+// The group file is structure only; the tests also read the localised text (safety, cuffCaution).
+const coreIds = new Set(coreDefs.map((e) => e.id));
+const exercises = EXERCISES.filter((e) => coreIds.has(e.id));
 
 const LIMBS = [['armL', 'LeftHand'], ['armR', 'RightHand'], ['legL', 'LeftFoot'], ['legR', 'RightFoot']];
 const rigs = {};

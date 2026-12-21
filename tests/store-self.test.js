@@ -77,7 +77,7 @@ test("settings: default is 'self', unknown values fall back to it, v3 migrates t
     for (const v of [undefined, 2]) {
       localStorage.setItem('gb:settings', JSON.stringify({ avatar: old, v, speed: 2 }));
       const s = store.getSettings();
-      assert.deepEqual([s.avatar, s.v, s.speed], ['self', 3, 2], `${old} from v${v ?? 1}`);
+      assert.deepEqual([s.avatar, s.v, s.speed], ['self', 4, 2], `${old} from v${v ?? 1}`);
       assert.equal(JSON.parse(localStorage.getItem('gb:settings')).avatar, 'self', `${old}: migration is persisted`);
     }
   }

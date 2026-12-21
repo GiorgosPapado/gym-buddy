@@ -1,7 +1,8 @@
 # Third-party notices
 
-Gym Buddy is released under the [MIT licence](LICENSE). The components below keep their own licences. All of them
-allow commercial use and redistribution.
+Gym Buddy itself is all rights reserved, see [LICENSE](LICENSE) (the initial public release, commit `defe0f5`,
+remains available under the MIT licence). The components below keep their own licences. All of them allow
+commercial use and redistribution.
 
 The full licence texts that ship with the web app and the APK are in
 [`public/third-party-notices.txt`](public/third-party-notices.txt). That file is generated: run `npm run notices`

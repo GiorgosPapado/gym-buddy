@@ -1,24 +1,26 @@
-// Gym Buddy UI (Modern Greek, vanilla JS). mountApp(rootEl, { viewer, data? }) -> { destroy, navigate }
+// Gym Buddy UI (vanilla JS; all text comes from t()). mountApp(rootEl, { viewer, data? }) -> { destroy, navigate }
 import * as store from '../store.js';
 import * as voice from '../coach/voice.js';
 import * as T from '../coach/voice-text.js';
 import * as CU from './cuffs-ui.js';
 import { nativeBackAction, returnDelta, initNativeBack } from './nav.js';
 import { buildPlan, coachState, introPartsWithCuffs, pickToday, resolveItem, initState, reduce, summarize } from './workout-engine.js';
-import { SAFETY_TITLE, SAFETY_NOTICE } from '../data/safety.js';
+import * as safetyText from '../data/safety.js';
+import { t, setLocale, getLocale, fmtDate, isBeta } from '../i18n/index.js';
+import { LOCALES } from '../i18n/locales.js';
 
-const LEVELS = { beginner: 'Αρχάριος', intermediate: 'Μεσαίο', advanced: 'Προχωρημένο' };
-const VIEWS = [['front', 'Μπροστά'], ['side', 'Πλάγια'], ['threeQuarter', '3/4'], ['auto', 'Περιστροφή']];
+const LEVEL_IDS = ['beginner', 'intermediate', 'advanced'];
+const levelName = (k) => (LEVEL_IDS.includes(k) ? t(`level.${k}`) : '');
+const VIEW_IDS = ['front', 'side', 'threeQuarter', 'auto'];
 const SPEEDS = store.SPEEDS;
-const AVATARS = [['self', 'Ο προπονητής μου'], ['custom', 'Δικό μου αρχείο (.glb)']];
+const AVATAR_IDS = ['self', 'custom'];
 const CIRC = 2 * Math.PI * 52;
-const VOICE_HELP = 'Η φωνή δεν είναι διαθέσιμη. Άνοιξε Wi-Fi/δεδομένα ή κατέβασε τη φωνή: Ρυθμίσεις τηλεφώνου > Μετατροπή κειμένου σε ομιλία > Google > Εγκατάσταση δεδομένων φωνής > Ελληνικά.';
-const NO_3D = 'Ο τρισδιάστατος προπονητής δεν είναι διαθέσιμος σε αυτή τη συσκευή (WebGL). Η εφαρμογή λειτουργεί χωρίς αυτόν.';
 const USER_SKIPS = ['skip', 'skipExercise', 'prev'];
 
+const langName = () => (LOCALES.find((l) => l.id === getLocale()) || {}).native || '';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtTime = (sec) => { sec = Math.max(0, Math.round(sec)); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; };
-const dateFmt = new Intl.DateTimeFormat('el-GR', { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' });
+const DATE_OPTS = { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
 const $ = (el, sel) => el.querySelector(sel);
 const $$ = (el, sel) => [...el.querySelectorAll(sel)];
 
@@ -43,7 +45,7 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
   let creatorActive = false; // true while the creator screen previews drafts in the shared viewer
 
   rootEl.classList.add('gb-app');
-  rootEl.innerHTML = '<main class="view" id="gb-view" aria-live="polite"><p class="empty">Φόρτωση…</p></main><nav class="tabs" id="gb-tabs" aria-label="Κύρια πλοήγηση"></nav><div class="toast" id="gb-toast" role="status"></div>';
+  rootEl.innerHTML = '<main class="view" id="gb-view" aria-live="polite"><p class="empty">…</p></main><nav class="tabs" id="gb-tabs"></nav><div class="toast" id="gb-toast" role="status"></div>';
   const view = $(rootEl, '#gb-view');
   const tabs = $(rootEl, '#gb-tabs');
   const toastEl = $(rootEl, '#gb-toast');
@@ -56,7 +58,7 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
   stage.addEventListener('gb:status', (e) => {
     const { status, busy } = e.detail;
     loadEl.hidden = !busy && status !== 'failed';
-    loadEl.textContent = status === 'failed' ? 'Ο προπονητής δεν φορτώθηκε' : 'Φόρτωση προπονητή…';
+    loadEl.textContent = status === 'failed' ? t('stage.failed') : t('stage.loading');
   });
   // The viewer emits from mount() on, so its listeners come first.
   stage.addEventListener('gb:avatar-error', (e) => onAvatarError(e));
@@ -65,7 +67,7 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
       console.error('3D viewer unavailable', err);
       viewer = null;
       rootEl.classList.add('no-3d');
-      view.insertAdjacentHTML('beforebegin', `<p class="hint banner" role="alert">${NO_3D}</p>`);
+      view.insertAdjacentHTML('beforebegin', `<p class="hint banner" role="alert">${t('stage.no3d')}</p>`);
     }
   }
   if (viewer) {
@@ -78,11 +80,15 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
   const unlockOnce = () => { voice.unlock(); };
   rootEl.addEventListener('pointerdown', unlockOnce, { once: true });
 
-  const TABS = [['#/', 'Αρχική', '🏠'], ['#/routines', 'Ρουτίνες', '📋'], ['#/history', 'Ιστορικό', '📈'], ['#/settings', 'Ρυθμίσεις', '⚙️']];
-  tabs.innerHTML = TABS.map(([h, l, i]) => `<a href="${h}" data-tab="${h}"><span class="ti" aria-hidden="true">${i}</span><span>${l}</span></a>`).join('');
+  const TABS = [['#/', 'home', '🏠'], ['#/routines', 'routines', '📋'], ['#/history', 'history', '📈'], ['#/settings', 'settings', '⚙️']];
+  /** Text outside the screens (tab bar, aria labels): redrawn when the language changes. */
+  function renderChrome() {
+    tabs.setAttribute('aria-label', t('tabs.aria'));
+    tabs.innerHTML = TABS.map(([h, k, i]) => `<a href="${h}" data-tab="${h}"><span class="ti" aria-hidden="true">${i}</span><span>${t(`tabs.${k}`)}</span></a>`).join('');
+  }
 
   function toast(msg, ms = 2200) { toastEl.textContent = msg; toastEl.classList.add('show'); clearTimeout(toast.t); toast.t = setTimeout(() => toastEl.classList.remove('show'), ms); }
-  const voiceHelp = () => (voice.isNative() ? VOICE_HELP : 'Η φωνή δεν είναι διαθέσιμη. Έλεγξε ότι η συσκευή έχει ελληνική φωνή (στο iPhone: Ρυθμίσεις > Προσβασιμότητα > Προφορικό περιεχόμενο > Φωνές) και τη σύνδεσή σου.');
+  const voiceHelp = () => t(voice.isNative() ? 'voice.helpNative' : 'voice.helpWeb', { language: langName() });
   voice.onVoiceFailure(() => toast(voiceHelp(), 9000)); // once per session
   // The viewer falls back to the default coach when an avatar fails to load. Mirror that in the setting so Settings never
   // shows a coach that is not on screen. Listened on the stage too: it is detached (no bubbling) until first placed.
@@ -96,7 +102,7 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
   }
   rootEl.addEventListener('gb:avatar-error', onAvatarError);
   rootEl.addEventListener('gb:media-error', (e) => toast(e.detail.message));
-  const syncAvatarNote = () => { const n = $(view, '#s-avnote'); if (n) n.textContent = fellBackFrom && fellBackFrom === settings.avatar ? 'Ο επιλεγμένος προπονητής δεν φορτώθηκε· εμφανίζεται προσωρινά ο βασικός προπονητής.' : ''; };
+  const syncAvatarNote = () => { const n = $(view, '#s-avnote'); if (n) n.textContent = fellBackFrom && fellBackFrom === settings.avatar ? t('stage.fellBack') : ''; };
   const syncAvatarSeg = () => {
     $$(view, '[data-av]').forEach((x) => x.classList.toggle('on', x.dataset.av === settings.avatar));
     fellBackFrom = null; syncAvatarNote();
@@ -119,25 +125,25 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
   const exName = (id) => (D.byId(id) || {}).name || id;
   const rx = (ex) => {
     const p = ex.prescription || {};
-    const side = ex.perSide ? ' / πλευρά' : '';
+    const side = ex.perSide ? t('rx.perSide') : '';
     if (p.reps != null) return `${p.sets} × ${p.reps}${side}`;
-    return `${p.sets} × ${p.holdSec ?? p.durationSec}δ${side}`;
+    return `${p.sets} × ${p.holdSec ?? p.durationSec}${t('common.secShort')}${side}`;
   };
   const eqIcons = (ex) => (ex.equipment || []).map((id) => { const e = D.EQUIPMENT.find((x) => x.id === id); return e ? `<span title="${esc(e.label)}">${e.icon}</span>` : ''; }).join('');
-  const back = (fallback = '#/') => `<button class="icon-btn back" data-back="${fallback}" aria-label="Πίσω">‹</button>`;
+  const back = (fallback = '#/') => `<button class="icon-btn back" data-back="${fallback}" aria-label="${t('common.back')}">‹</button>`;
   function bindBack(root) { $$(root, '[data-back]').forEach((b) => b.addEventListener('click', () => { if (history.length > 1) history.back(); else location.hash = b.dataset.back; })); }
 
-  const cuffBadge = (ex) => { const t = CU.cuffTag(ex); return `<div class="cuff-badges"><span class="pill cuff-pill" title="${esc(CU.cuffLoadText(ex))}">⚖️ Βαράκια</span>${t ? `<span class="pill cuff-tag ${t.kind}" title="${esc(t.title)}">${t.text}</span>` : ''}</div>`; };
-  /** Per-exercise "Με βαράκια" switch (off by default). Only for exercises with a cuff variant. */
-  const cuffToggle = (ex, on) => CU.hasCuffs(ex) ? `<button type="button" class="cuff-toggle" role="switch" data-cuff aria-checked="${on}" aria-label="Με βαράκια (${esc(CU.cuffLimbs(ex).toLowerCase())})"><span class="cuff-knob" aria-hidden="true"></span><span>Με βαράκια</span></button>` : '';
+  const cuffBadge = (ex) => { const tag = CU.cuffTag(ex); return `<div class="cuff-badges"><span class="pill cuff-pill" title="${esc(CU.cuffLoadText(ex))}">${t('cuffs.badge')}</span>${tag ? `<span class="pill cuff-tag ${tag.kind}" title="${esc(tag.title)}">${tag.text}</span>` : ''}</div>`; };
+  /** Per-exercise cuffs switch (off by default). Only for exercises with a cuff variant. */
+  const cuffToggle = (ex, on) => CU.hasCuffs(ex) ? `<button type="button" class="cuff-toggle" role="switch" data-cuff aria-checked="${on}" aria-label="${esc(t('cuffs.toggleAria', { limbs: CU.cuffLimbs(ex).toLowerCase() }))}"><span class="cuff-knob" aria-hidden="true"></span><span>${t('cuffs.toggle')}</span></button>` : '';
   function card(ex) {
-    return `<a class="card ex-card" href="#/exercise/${esc(ex.id)}"><div class="row"><h3>${esc(ex.name)}</h3><span class="pill lvl-${esc(ex.level)}">${LEVELS[ex.level] || ''}</span></div>
+    return `<a class="card ex-card" href="#/exercise/${esc(ex.id)}"><div class="row"><h3>${esc(ex.name)}</h3><span class="pill lvl-${esc(ex.level)}">${levelName(ex.level)}</span></div>
       ${CU.hasCuffs(ex) ? cuffBadge(ex) : ''}
       <div class="row meta"><span class="rx">${esc(rx(ex))}</span><span class="eq">${eqIcons(ex)}</span></div>
       <p class="muted">${esc((ex.muscles?.primary || []).join(', '))}</p></a>`;
   }
   function eqChips(sel) {
-    return `<div class="chips" role="group" aria-label="Εξοπλισμός"><button class="chip ${!sel ? 'on' : ''}" data-eq="">Όλα</button>${D.EQUIPMENT.map((e) => `<button class="chip ${sel === e.id ? 'on' : ''}" data-eq="${e.id}" title="${esc(e.label)}" aria-label="${esc(e.label)}">${e.icon} ${esc(CU.eqChipText(e))}</button>`).join('')}</div>`;
+    return `<div class="chips" role="group" aria-label="${t('equipment.aria')}"><button class="chip ${!sel ? 'on' : ''}" data-eq="">${t('equipment.all')}</button>${D.EQUIPMENT.map((e) => `<button class="chip ${sel === e.id ? 'on' : ''}" data-eq="${e.id}" title="${esc(e.label)}" aria-label="${esc(e.label)}">${e.icon} ${esc(CU.eqChipText(e))}</button>`).join('')}</div>`;
   }
 
   // ---------- media ----------
@@ -158,15 +164,15 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
     const day = Math.floor(Date.now() / 864e5);
     const today = pickToday(D.ROUTINES, store.getHistory(), day);
     const h = new Date().getHours();
-    const greet = h < 12 ? 'Καλημέρα' : h < 20 ? 'Καλό απόγευμα' : 'Καλησπέρα';
+    const greet = t(h < 12 ? 'greet.morning' : h < 20 ? 'greet.afternoon' : 'greet.evening');
     const streak = store.weeklyStreak();
-    view.innerHTML = `<header class="hd"><div><p class="muted">${greet}!</p><h1>Έτοιμος για προπόνηση;</h1></div>${streak ? `<span class="pill streak" title="Εβδομάδες στη σειρά">🔥 ${streak}</span>` : ''}</header>
-      <input class="search" type="search" id="q" placeholder="Αναζήτηση άσκησης…" aria-label="Αναζήτηση άσκησης" autocomplete="off">
+    view.innerHTML = `<header class="hd"><div><p class="muted">${greet}!</p><h1>${t('home.title')}</h1></div>${streak ? `<span class="pill streak" title="${t('home.streakTitle')}">🔥 ${streak}</span>` : ''}</header>
+      <input class="search" type="search" id="q" placeholder="${t('home.searchPlaceholder')}" aria-label="${t('home.searchAria')}" autocomplete="off">
       <div id="results"></div><div id="main">
-      ${today ? `<a class="card hero" href="#/workout/${esc(today.id)}"><span class="pill">Σήμερα</span><h2>${today.icon} ${esc(today.name)}</h2><p>${esc(today.goal)} · ${today.minutes} λεπτά · ${LEVELS[today.level] || ''}</p><span class="btn primary">Ξεκίνα τώρα</span></a>` : ''}
-      <h2 class="sec">Περιοχές σώματος</h2><div class="areas">${D.AREAS.map((a) => `<a class="area" href="#/area/${a.id}"><span class="ai" aria-hidden="true">${a.icon}</span><span>${esc(a.label)}</span></a>`).join('')}</div>
-      <h2 class="sec">Εξοπλισμός</h2>${eqChips(eqFilter)}
-      <h2 class="sec">Ρουτίνες</h2><div class="hscroll">${D.ROUTINES.map(routineCard).join('')}</div></div>`;
+      ${today ? `<a class="card hero" href="#/workout/${esc(today.id)}"><span class="pill">${t('home.today')}</span><h2>${today.icon} ${esc(today.name)}</h2><p>${esc(today.goal)} · ${t('common.minutes', { count: today.minutes })} · ${levelName(today.level)}</p><span class="btn primary">${t('home.startNow')}</span></a>` : ''}
+      <h2 class="sec">${t('home.areas')}</h2><div class="areas">${D.AREAS.map((a) => `<a class="area" href="#/area/${a.id}"><span class="ai" aria-hidden="true">${a.icon}</span><span>${esc(a.label)}</span></a>`).join('')}</div>
+      <h2 class="sec">${t('home.equipment')}</h2>${eqChips(eqFilter)}
+      <h2 class="sec">${t('home.routines')}</h2><div class="hscroll">${D.ROUTINES.map(routineCard).join('')}</div></div>`;
     const results = $(view, '#results'), main = $(view, '#main');
     const runSearch = () => {
       const q = $(view, '#q').value.trim();
@@ -174,23 +180,23 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
       main.hidden = !!q;
       if (!q) { results.innerHTML = ''; return; }
       const list = D.filter({ q, equipment: eqFilter || undefined });
-      results.innerHTML = list.length ? `<div class="list">${list.map(card).join('')}</div>` : '<p class="empty">Δεν βρέθηκαν ασκήσεις.</p>';
+      results.innerHTML = list.length ? `<div class="list">${list.map(card).join('')}</div>` : `<p class="empty">${t('home.noResults')}</p>`;
     };
     $(view, '#q').addEventListener('input', runSearch);
     $$(view, '[data-eq]').forEach((b) => b.addEventListener('click', () => { eqFilter = b.dataset.eq; $$(view, '[data-eq]').forEach((x) => x.classList.toggle('on', x.dataset.eq === eqFilter)); runSearch(); }));
   }
   function routineCard(r) {
-    return `<a class="card routine" href="#/routine/${esc(r.id)}"><span class="ri" aria-hidden="true">${r.icon}</span><h3>${esc(r.name)}</h3><p class="muted">${r.minutes} λεπτά · ${r.items.length} ασκήσεις</p><span class="pill lvl-${esc(r.level)}">${LEVELS[r.level] || ''}</span></a>`;
+    return `<a class="card routine" href="#/routine/${esc(r.id)}"><span class="ri" aria-hidden="true">${r.icon}</span><h3>${esc(r.name)}</h3><p class="muted">${esc(t('routines.meta', { minutes: r.minutes, count: r.items.length }))}</p><span class="pill lvl-${esc(r.level)}">${levelName(r.level)}</span></a>`;
   }
   function routines() {
-    view.innerHTML = `<header class="hd"><h1>Ρουτίνες</h1></header><div class="list">${D.ROUTINES.map(routineCard).join('') || '<p class="empty">Δεν υπάρχουν ρουτίνες.</p>'}</div>`;
+    view.innerHTML = `<header class="hd"><h1>${t('routines.title')}</h1></header><div class="list">${D.ROUTINES.map(routineCard).join('') || `<p class="empty">${t('routines.none')}</p>`}</div>`;
   }
   function routineDetail(id) {
     const r = D.ROUTINES.find((x) => x.id === id);
     if (!r) return notFound();
-    view.innerHTML = `<header class="hd">${back('#/routines')}<h1>${r.icon} ${esc(r.name)}</h1></header><p class="muted">${esc(r.goal)} · ${r.minutes} λεπτά · ${LEVELS[r.level] || ''}</p>
+    view.innerHTML = `<header class="hd">${back('#/routines')}<h1>${r.icon} ${esc(r.name)}</h1></header><p class="muted">${esc(r.goal)} · ${t('common.minutes', { count: r.minutes })} · ${levelName(r.level)}</p>
       <ol class="list steps-list">${r.items.map((it) => { const ex = D.byId(it.exerciseId); return ex ? `<li><a class="card ex-card" href="#/exercise/${esc(ex.id)}"><h3>${esc(ex.name)}</h3><span class="rx">${esc(rx({ ...ex, prescription: { ...ex.prescription, sets: it.sets ?? ex.prescription.sets, ...(it.reps != null ? { reps: it.reps } : {}), ...(it.holdSec != null ? { holdSec: it.holdSec } : {}), ...(it.durationSec != null ? { holdSec: it.durationSec } : {}) } }))}</span></a></li>` : ''; }).join('')}</ol>
-      <div class="sticky-cta"><a class="btn primary big" href="#/workout/${esc(r.id)}">Έναρξη προπόνησης</a></div>`;
+      <div class="sticky-cta"><a class="btn primary big" href="#/workout/${esc(r.id)}">${t('routines.start')}</a></div>`;
     bindBack(view);
   }
   function area(id) {
@@ -199,20 +205,20 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
     let lvl = '', eq = eqFilter;
     const draw = () => {
       const list = D.filter({ area: id, equipment: eq || undefined, level: lvl || undefined });
-      $(view, '#list').innerHTML = list.length ? list.map(card).join('') : '<p class="empty">Καμία άσκηση με αυτά τα φίλτρα.</p>';
+      $(view, '#list').innerHTML = list.length ? list.map(card).join('') : `<p class="empty">${t('area.none')}</p>`;
     };
     view.innerHTML = `<header class="hd">${back()}<div><h1>${a.icon} ${esc(a.label)}</h1><p class="muted">${esc(a.blurb)}</p></div></header>
-      ${eqChips(eq)}<div class="chips" role="group" aria-label="Επίπεδο"><button class="chip on" data-lvl="">Κάθε επίπεδο</button>${Object.entries(LEVELS).map(([k, v]) => `<button class="chip" data-lvl="${k}">${v}</button>`).join('')}</div><div class="list" id="list"></div>`;
+      ${eqChips(eq)}<div class="chips" role="group" aria-label="${t('area.level')}"><button class="chip on" data-lvl="">${t('area.anyLevel')}</button>${LEVEL_IDS.map((k) => `<button class="chip" data-lvl="${k}">${levelName(k)}</button>`).join('')}</div><div class="list" id="list"></div>`;
     $$(view, '[data-eq]').forEach((b) => b.addEventListener('click', () => { eq = b.dataset.eq; $$(view, '[data-eq]').forEach((x) => x.classList.toggle('on', x.dataset.eq === eq)); draw(); }));
     $$(view, '[data-lvl]').forEach((b) => b.addEventListener('click', () => { lvl = b.dataset.lvl; $$(view, '[data-lvl]').forEach((x) => x.classList.toggle('on', x.dataset.lvl === lvl)); draw(); }));
     bindBack(view); draw();
   }
 
   function overlayControls(ex, opts = {}) {
-    return `<div class="vo top"><span class="badge" data-rep>Επαναλήψεις: 0</span><span class="badge phase" data-phase aria-live="polite"></span><span class="badge soft" data-nomotion hidden>Η κίνηση προστίθεται σύντομα</span></div>
-      <div class="vo bottom"><button class="vbtn" data-play aria-label="Παύση">❚❚</button>
-      <div class="seg" role="group" aria-label="Ταχύτητα">${SPEEDS.map((s) => `<button data-speed="${s}" class="${s === settings.speed ? 'on' : ''}">${s}×</button>`).join('')}</div>
-      <div class="seg" role="group" aria-label="Γωνία κάμερας">${VIEWS.map(([k, l]) => `<button data-view="${k}">${l}</button>`).join('')}</div></div>`;
+    return `<div class="vo top"><span class="badge" data-rep>${t('overlay.reps', { n: 0 })}</span><span class="badge phase" data-phase aria-live="polite"></span><span class="badge soft" data-nomotion hidden>${t('overlay.noMotion')}</span></div>
+      <div class="vo bottom"><button class="vbtn" data-play aria-label="${t('overlay.pause')}">❚❚</button>
+      <div class="seg" role="group" aria-label="${t('overlay.speed')}">${SPEEDS.map((s) => `<button data-speed="${s}" class="${s === settings.speed ? 'on' : ''}">${s}×</button>`).join('')}</div>
+      <div class="seg" role="group" aria-label="${t('overlay.camera')}">${VIEW_IDS.map((k) => `<button data-view="${k}">${t(`view.${k}`)}</button>`).join('')}</div></div>`;
   }
   function bindOverlay(box, ex) {
     let playing = true, reps = 0;
@@ -222,10 +228,10 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
     syncMotion(); rootEl.addEventListener('gb:motion', syncMotion);
     offMotion = () => { rootEl.removeEventListener('gb:motion', syncMotion); offMotion = null; };
     const playBtn = $(box, '[data-play]');
-    playBtn.addEventListener('click', () => { playing = !playing; playing ? viewer.play() : viewer.pause(); playBtn.textContent = playing ? '❚❚' : '▶︎'; playBtn.setAttribute('aria-label', playing ? 'Παύση' : 'Αναπαραγωγή'); });
+    playBtn.addEventListener('click', () => { playing = !playing; playing ? viewer.play() : viewer.pause(); playBtn.textContent = playing ? '❚❚' : '▶︎'; playBtn.setAttribute('aria-label', t(playing ? 'overlay.pause' : 'overlay.play')); });
     $$(box, '[data-speed]').forEach((b) => b.addEventListener('click', () => { viewer.setSpeed(+b.dataset.speed); $$(box, '[data-speed]').forEach((x) => x.classList.toggle('on', x === b)); }));
     $$(box, '[data-view]').forEach((b) => b.addEventListener('click', () => { viewer.setView(b.dataset.view); $$(box, '[data-view]').forEach((x) => x.classList.toggle('on', x === b)); }));
-    handlers.cycle = () => { reps += ex.repsPerCycle || 1; $(box, '[data-rep]').textContent = `Επαναλήψεις: ${reps}`; };
+    handlers.cycle = () => { reps += ex.repsPerCycle || 1; $(box, '[data-rep]').textContent = t('overlay.reps', { n: reps }); };
     handlers.phase = (i, p) => { $(box, '[data-phase]').textContent = p.label || ''; };
   }
 
@@ -233,7 +239,7 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
   const ul = (arr, cls = '') => (arr && arr.length ? `<ul class="${cls}">${arr.map((x) => `<li>${esc(x)}</li>`).join('')}</ul>` : '');
   function cuffsSection(ex) {
     const c = CU.cuffSection(ex); if (!c) return '';
-    return `<section class="blk cuffs"><h2>Βαράκια</h2><p class="cuff-load"><b>${esc(c.load)}</b>${c.tag ? ` <span class="pill cuff-tag ${c.tag.kind}" title="${esc(c.tag.title)}">${c.tag.text}</span>` : ''}</p>
+    return `<section class="blk cuffs"><h2>${t('cuffs.title')}</h2><p class="cuff-load"><b>${esc(c.load)}</b>${c.tag ? ` <span class="pill cuff-tag ${c.tag.kind}" title="${esc(c.tag.title)}">${c.tag.text}</span>` : ''}</p>
       ${ul(c.safety, 'warn')}<p>${esc(c.progress)}</p><p class="muted">${esc(c.disclaimer)}</p></section>`;
   }
   function exercise(id) {
@@ -243,23 +249,23 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
     const pref = store.getPref(id, 'procedural');
     let cuffsOn = CU.getCuffsEnabled(ex, store.getPref);
     view.innerHTML = `<div class="ex-layout"><div class="viewer-col"><div class="viewer-box" id="vbox">${back()}${overlayControls(ex)}</div></div>
-      <div class="content"><header class="hd"><div><h1>${esc(ex.name)}</h1><p class="muted">${esc((ex.areas || []).map((a) => (D.AREAS.find((x) => x.id === a) || {}).label || a).join(' · '))}</p></div><button class="icon-btn" id="fav" aria-pressed="${fav}" aria-label="Αγαπημένο">${fav ? '★' : '☆'}</button></header>
+      <div class="content"><header class="hd"><div><h1>${esc(ex.name)}</h1><p class="muted">${esc((ex.areas || []).map((a) => (D.AREAS.find((x) => x.id === a) || {}).label || a).join(' · '))}</p></div><button class="icon-btn" id="fav" aria-pressed="${fav}" aria-label="${t('exercise.fav')}">${fav ? '★' : '☆'}</button></header>
       <p>${esc(ex.summary)}</p>
-      <div class="facts"><span class="pill lvl-${esc(ex.level)}">${LEVELS[ex.level] || ''}</span><span class="pill">${esc(rx(ex))}</span><span class="pill">Διάλειμμα ${ex.restSec}δ</span><span class="pill">${eqIcons(ex)}</span></div>
+      <div class="facts"><span class="pill lvl-${esc(ex.level)}">${levelName(ex.level)}</span><span class="pill">${esc(rx(ex))}</span><span class="pill">${esc(t('exercise.rest', { sec: ex.restSec }))}</span><span class="pill">${eqIcons(ex)}</span></div>
       ${CU.hasCuffs(ex) ? `<div class="cuff-row">${cuffToggle(ex, cuffsOn)}</div>` : ''}
-      <a class="btn primary big" href="#/workout/ex::${esc(ex.id)}">Έναρξη</a>
-      ${section('Μύες', `<p><b>Κύριοι:</b> ${esc((ex.muscles?.primary || []).join(', '))}</p><p><b>Βοηθητικοί:</b> ${esc((ex.muscles?.secondary || []).join(', '))}</p>`)}
-      ${section('Προετοιμασία', `<p>${esc(ex.setup)}</p>`)}
-      ${section('Βήματα', ul(ex.steps, 'steps').replace('<ul', '<ol').replace('</ul>', '</ol>'))}
-      ${section('Οδηγίες προπονητή', ul(ex.cues))}
-      ${section('Συχνά λάθη', ul(ex.mistakes, 'bad'))}
-      ${CU.plainSafety(ex) ? section('Ασφάλεια', `<p class="warn">${esc(CU.plainSafety(ex))}</p>`) : ''}
+      <a class="btn primary big" href="#/workout/ex::${esc(ex.id)}">${t('exercise.start')}</a>
+      ${section(t('exercise.muscles'), `<p><b>${t('exercise.primary')}:</b> ${esc((ex.muscles?.primary || []).join(', '))}</p><p><b>${t('exercise.secondary')}:</b> ${esc((ex.muscles?.secondary || []).join(', '))}</p>`)}
+      ${section(t('exercise.setup'), `<p>${esc(ex.setup)}</p>`)}
+      ${section(t('exercise.steps'), ul(ex.steps, 'steps').replace('<ul', '<ol').replace('</ul>', '</ol>'))}
+      ${section(t('exercise.cues'), ul(ex.cues))}
+      ${section(t('exercise.mistakes'), ul(ex.mistakes, 'bad'))}
+      ${CU.plainSafety(ex) ? section(t('exercise.safety'), `<p class="warn">${esc(CU.plainSafety(ex))}</p>`) : ''}
       ${cuffsSection(ex)}
-      ${ex.easier || ex.harder ? section('Εναλλακτικές', `${ex.easier ? `<p><b>Πιο εύκολα:</b> ${esc(ex.easier)}</p>` : ''}${ex.harder ? `<p><b>Πιο δύσκολα:</b> ${esc(ex.harder)}</p>` : ''}`) : ''}
-      <section class="blk demo"><h2>Πηγή επίδειξης</h2><div class="seg wide" role="group" aria-label="Πηγή επίδειξης">
-        ${[['procedural', 'Ενσωματωμένη κίνηση'], ['clip', 'Κλιπ mocap'], ['video', 'Βίντεο']].map(([k, l]) => `<button data-src="${k}" class="${pref === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-        <label class="file">Προσθήκη κλιπ mocap (.glb)<input type="file" accept=".glb,model/gltf-binary" data-file="clip"></label>
-        <label class="file">Προσθήκη βίντεο (.mp4/.webm)<input type="file" accept=".mp4,.webm,video/mp4,video/webm" data-file="video"></label></section></div></div>`;
+      ${ex.easier || ex.harder ? section(t('exercise.alternatives'), `${ex.easier ? `<p><b>${t('exercise.easier')}:</b> ${esc(ex.easier)}</p>` : ''}${ex.harder ? `<p><b>${t('exercise.harder')}:</b> ${esc(ex.harder)}</p>` : ''}`) : ''}
+      <section class="blk demo"><h2>${t('exercise.demo')}</h2><div class="seg wide" role="group" aria-label="${t('exercise.demo')}">
+        ${[['procedural', 'demoProcedural'], ['clip', 'demoClip'], ['video', 'demoVideo']].map(([k, l]) => `<button data-src="${k}" class="${pref === k ? 'on' : ''}">${t(`exercise.${l}`)}</button>`).join('')}</div>
+        <label class="file">${t('exercise.addClip')}<input type="file" accept=".glb,model/gltf-binary" data-file="clip"></label>
+        <label class="file">${t('exercise.addVideo')}<input type="file" accept=".mp4,.webm,video/mp4,video/webm" data-file="video"></label></section></div></div>`;
     const box = $(view, '#vbox');
     place(box); bindBack(view);
     if (viewer) { loadExercise(ex, cuffsOn); viewer.restart(); viewer.play(); bindOverlay(box, ex); }
@@ -273,15 +279,15 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
     $(view, '#fav').addEventListener('click', (e) => { const on = store.toggleFavorite(id).includes(id); e.currentTarget.textContent = on ? '★' : '☆'; e.currentTarget.setAttribute('aria-pressed', on); });
     $$(view, '[data-src]').forEach((b) => b.addEventListener('click', async () => {
       const k = b.dataset.src;
-      if (k !== 'procedural' && !(await store.getMedia(id, k))) { toast(k === 'clip' ? 'Πρόσθεσε πρώτα ένα κλιπ .glb' : 'Πρόσθεσε πρώτα ένα βίντεο'); return; }
+      if (k !== 'procedural' && !(await store.getMedia(id, k))) { toast(t(k === 'clip' ? 'exercise.needClip' : 'exercise.needVideo')); return; }
       store.setPref(id, k); $$(view, '[data-src]').forEach((x) => x.classList.toggle('on', x === b)); await applyMedia(ex);
     }));
     $$(view, '[data-file]').forEach((inp) => inp.addEventListener('change', async () => {
       const f = inp.files && inp.files[0]; if (!f) return;
       const kind = inp.dataset.file;
       const ok = await store.putMedia(id, kind, f);
-      if (ok === null) { toast('Αποτυχία αποθήκευσης αρχείου'); return; }
-      store.setPref(id, kind); $$(view, '[data-src]').forEach((x) => x.classList.toggle('on', x.dataset.src === kind)); await applyMedia(ex); toast('Το αρχείο αποθηκεύτηκε');
+      if (ok === null) { toast(t('exercise.fileFailed')); return; }
+      store.setPref(id, kind); $$(view, '[data-src]').forEach((x) => x.classList.toggle('on', x.dataset.src === kind)); await applyMedia(ex); toast(t('exercise.fileSaved'));
     }));
   }
 
@@ -299,7 +305,7 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
     const coach = () => coachState(viewer ? viewer.status || 'ready' : 'failed', loadWait);
     let spokenCuff = null; // cuff position announced by the voice so far (null = none worn)
     let saved = false, lastKey = '', curItem = -1, wake = null, timer = 0, lastT = performance.now(), cueTimer = 0;
-    view.innerHTML = `<section class="wk"><div class="viewer-box wk-viewer" id="vbox"><button class="icon-btn" id="exit" aria-label="Έξοδος">✕</button>
+    view.innerHTML = `<section class="wk"><div class="viewer-box wk-viewer" id="vbox"><button class="icon-btn" id="exit" aria-label="${t('workout.exit')}">✕</button>
       <div class="vo top"><span class="badge" id="wk-side"></span><span class="badge phase" id="wk-phase" aria-live="polite"></span></div></div><div class="wk-panel" id="panel"><div id="wk-main"></div><div id="wk-safety" class="wk-safety"></div></div></section>`;
     const box = $(view, '#vbox'), panel = $(view, '#panel'), main = $(view, '#wk-main'), safety = $(view, '#wk-safety');
     place(box);
@@ -378,7 +384,7 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
       if (k === safetyKey) return;
       safetyKey = k;
       const s = ex ? CU.workoutSafety(ex, cuffOn(ex)) : null;
-      safety.innerHTML = s ? `${s.text ? `<p><b>⚠️ Ασφάλεια:</b> ${esc(s.text)}</p>` : ''}${ul(s.cuffs, 'warn')}` : '';
+      safety.innerHTML = s ? `${s.text ? `<p><b>⚠️ ${t('workout.safety')}:</b> ${esc(s.text)}</p>` : ''}${ul(s.cuffs, 'warn')}` : '';
     }
     function draw() {
       drawSafety();
@@ -391,32 +397,32 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
       if (st.status === 'done') {
         const s = summarize(st);
         sideEl.textContent = '';
-        main.innerHTML = `<div class="finish"><div class="trophy" aria-hidden="true">🏆</div><h1>Μπράβο!</h1><p class="muted">Η προπόνηση ολοκληρώθηκε</p>
-          <div class="stats"><div><b>${fmtTime(s.durationSec)}</b><span>Διάρκεια</span></div><div><b>${s.exercises.length}</b><span>Ασκήσεις</span></div><div><b>${s.totalReps}</b><span>Επαναλήψεις</span></div></div>
-          <a class="btn primary big" href="#/">Τέλος</a><a class="btn" href="#/history">Ιστορικό</a></div>`;
+        main.innerHTML = `<div class="finish"><div class="trophy" aria-hidden="true">🏆</div><h1>${t('workout.great')}</h1><p class="muted">${t('workout.done')}</p>
+          <div class="stats"><div><b>${fmtTime(s.durationSec)}</b><span>${t('workout.duration')}</span></div><div><b>${s.exercises.length}</b><span>${t('workout.exercises')}</span></div><div><b>${s.totalReps}</b><span>${t('workout.reps')}</span></div></div>
+          <a class="btn primary big" href="#/">${t('workout.end')}</a><a class="btn" href="#/history">${t('workout.history')}</a></div>`;
         return;
       }
-      sideEl.textContent = it.perSide ? (st.side === 0 ? 'Αριστερή πλευρά' : 'Δεξιά πλευρά') : '';
+      sideEl.textContent = it.perSide ? t(st.side === 0 ? 'workout.left' : 'workout.right') : '';
       sideEl.hidden = !it.perSide;
-      const setLbl = `Σετ ${st.set + 1} από ${it.sets}`;
+      const setLbl = t('workout.set', { n: st.set + 1, total: it.sets });
       let center;
       if (st.status === 'rest') {
         const nx = st.plan[st.next.i];
-        center = `<p class="kicker">Διάλειμμα</p>${ring(f, Math.ceil(st.restLeft), 'δευτ.')}<p class="next">Επόμενη: <b>${esc(nx.exercise.name)}</b><br><span class="muted">${st.next.i === st.i ? `Σετ ${st.next.set + 1} από ${nx.sets}` : esc(rx(nx.exercise))}</span></p>
-          <div class="ctl"><button class="btn" data-ev="adjust:10">+10δ</button><button class="btn primary" data-ev="skip">Παράλειψη διαλείμματος</button></div>`;
+        center = `<p class="kicker">${t('workout.rest')}</p>${ring(f, Math.ceil(st.restLeft), t('common.secLong'))}<p class="next">${t('workout.next')} <b>${esc(nx.exercise.name)}</b><br><span class="muted">${st.next.i === st.i ? t('workout.set', { n: st.next.set + 1, total: nx.sets }) : esc(rx(nx.exercise))}</span></p>
+          <div class="ctl"><button class="btn" data-ev="adjust:10">${t('workout.plus10')}</button><button class="btn primary" data-ev="skip">${t('workout.skipRest')}</button></div>`;
       } else {
-        const main = st.status === 'countdown' ? `<span class="cd">${Math.ceil(st.countdown)}</span>` : it.kind === 'reps' ? `<span class="reps"><b>${st.rep}</b> / ${it.reps}</span>` : ring(f, Math.ceil(st.timeLeft), 'δευτ.');
+        const main = st.status === 'countdown' ? `<span class="cd">${Math.ceil(st.countdown)}</span>` : it.kind === 'reps' ? `<span class="reps"><b>${st.rep}</b> / ${it.reps}</span>` : ring(f, Math.ceil(st.timeLeft), t('common.secLong'));
         center = `<p class="kicker">${esc(it.exercise.name)}</p><p class="setlbl">${setLbl}</p><div class="big">${main}</div>
-          ${st.status === 'countdown' ? '<p class="muted">Ετοιμάσου…</p>' : ''}
-          <div class="ctl"><button class="icon-btn lg" data-ev="prev" aria-label="Προηγούμενο">⏮</button>
-          ${it.kind === 'reps' ? '<button class="icon-btn lg" data-ev="adjust:-1" aria-label="Μείον μία επανάληψη">−</button>' : ''}
-          <button class="icon-btn xl" data-ev="${st.paused ? 'resume' : 'pause'}" aria-label="${st.paused ? 'Συνέχεια' : 'Παύση'}">${st.paused ? '▶︎' : '❚❚'}</button>
-          ${it.kind === 'reps' ? '<button class="icon-btn lg" data-ev="adjust:1" aria-label="Συν μία επανάληψη">+</button>' : ''}
-          <button class="icon-btn lg" data-ev="skip" aria-label="Παράλειψη">⏭</button></div>`;
+          ${st.status === 'countdown' ? `<p class="muted">${t('workout.getReady')}</p>` : ''}
+          <div class="ctl"><button class="icon-btn lg" data-ev="prev" aria-label="${t('workout.prev')}">⏮</button>
+          ${it.kind === 'reps' ? `<button class="icon-btn lg" data-ev="adjust:-1" aria-label="${t('workout.minusRep')}">−</button>` : ''}
+          <button class="icon-btn xl" data-ev="${st.paused ? 'resume' : 'pause'}" aria-label="${t(st.paused ? 'workout.resume' : 'workout.pause')}">${st.paused ? '▶︎' : '❚❚'}</button>
+          ${it.kind === 'reps' ? `<button class="icon-btn lg" data-ev="adjust:1" aria-label="${t('workout.plusRep')}">+</button>` : ''}
+          <button class="icon-btn lg" data-ev="skip" aria-label="${t('workout.skip')}">⏭</button></div>`;
       }
       const cuffRow = st.status === 'rest' ? '' : cuffToggle(it.exercise, cuffOn(it.exercise));
-      const note = coach() === 'loading' ? 'Φόρτωση προπονητή…' : coach() === 'failed' && it.kind === 'reps' ? 'Χωρίς προπονητή: οι επαναλήψεις μετρούν με σταθερό ρυθμό.' : '';
-      main.innerHTML = `<div class="prog" aria-label="Πρόοδος">${st.plan.map((_, k) => `<i class="${k < st.i ? 'd' : k === st.i ? 'c' : ''}"></i>`).join('')}</div>${center}${note ? `<p class="muted" role="status">${note}</p>` : ''}${cuffRow}`;
+      const note = coach() === 'loading' ? t('stage.loading') : coach() === 'failed' && it.kind === 'reps' ? t('workout.noCoach') : '';
+      main.innerHTML = `<div class="prog" aria-label="${t('workout.progress')}">${st.plan.map((_, k) => `<i class="${k < st.i ? 'd' : k === st.i ? 'c' : ''}"></i>`).join('')}</div>${center}${note ? `<p class="muted" role="status">${note}</p>` : ''}${cuffRow}`;
     }
     panel.addEventListener('click', (e) => {
       const cb = e.target.closest('[data-cuff]');
@@ -424,7 +430,7 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
         const ex = item().exercise, on = !cuffOn(ex); cuffState.set(ex.id, on);
         const prevCuff = spokenCuff;
         spokenCuff = on ? ex.cuffsOn : null; // keep the announced state in sync so the next intro speaks the right change phrase
-        // Switched on mid-workout: the setStart intro already passed, so speak the safety guidance now (ACL line for ankles).
+        // Switched on mid-workout: the setStart intro already passed, so speak the safety guidance now (joint-care line for ankles).
         if (on && prevCuff !== ex.cuffsOn && st.status !== 'rest') {
           const g = introPartsWithCuffs({ first: true, kind: 'reps', reps: 1, sets: 1, set: 0, side: 0 }, null, ex.cuffsOn).guidance;
           voice.announce([T.cuffOnText(ex.cuffsOn), ...g]);
@@ -442,7 +448,7 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
     // One confirmation for both the ✕ button and the phone's Back button.
     const inProgress = () => st.status !== 'done' && st.elapsed >= 5;
     const leave = () => {
-      if (inProgress() && !confirm('Να διακοπεί η προπόνηση;')) return false;
+      if (inProgress() && !confirm(t('workout.confirmStop'))) return false;
       if (st.elapsed > 20 && st.totalReps > 0) finish();
       leaveGuard = null;
       return true;
@@ -481,35 +487,37 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
   // ---------- history / settings ----------
   function historyScreen() {
     const h = store.getHistory(); const streak = store.weeklyStreak(h);
-    view.innerHTML = `<header class="hd"><h1>Ιστορικό</h1></header>
-      <div class="stats"><div><b>${streak}</b><span>Εβδομάδες στη σειρά</span></div><div><b>${h.length}</b><span>Προπονήσεις</span></div><div><b>${h.reduce((a, x) => a + (x.totalReps || 0), 0)}</b><span>Επαναλήψεις</span></div></div>
-      <div class="list">${h.length ? h.map((x) => `<div class="card"><div class="row"><h3>${esc(x.name || 'Προπόνηση')}</h3><span class="muted">${fmtTime(x.durationSec)}</span></div><p class="muted">${dateFmt.format(new Date(x.date))} · ${x.exercises?.length || 0} ασκήσεις · ${x.totalReps || 0} επαναλήψεις</p></div>`).join('') : '<p class="empty">Δεν έχεις ολοκληρώσει ακόμη προπόνηση. Ξεκίνα την πρώτη σου!</p>'}</div>`;
+    view.innerHTML = `<header class="hd"><h1>${t('history.title')}</h1></header>
+      <div class="stats"><div><b>${streak}</b><span>${t('history.streak')}</span></div><div><b>${h.length}</b><span>${t('history.workouts')}</span></div><div><b>${h.reduce((a, x) => a + (x.totalReps || 0), 0)}</b><span>${t('history.reps')}</span></div></div>
+      <div class="list">${h.length ? h.map((x) => `<div class="card"><div class="row"><h3>${esc(x.name || t('history.defaultName'))}</h3><span class="muted">${fmtTime(x.durationSec)}</span></div><p class="muted">${esc(t('history.entry', { date: fmtDate(new Date(x.date), DATE_OPTS), exercises: x.exercises?.length || 0, reps: x.totalReps || 0 }))}</p></div>`).join('') : `<p class="empty">${t('history.empty')}</p>`}</div>`;
   }
   function settingsScreen() {
-    view.innerHTML = `<header class="hd"><h1>Ρυθμίσεις</h1></header>
-      <section class="blk"><h2>Φωνή προπονητή</h2>
-        <label class="set"><span>Φωνητικές οδηγίες</span><input type="checkbox" id="s-voice" ${settings.voiceOn ? 'checked' : ''}></label>
-        <label class="set col"><span>Φωνή</span><select id="s-voicesel"><option value="">Αυτόματη (ελληνική)</option></select></label>
-        <p class="hint" id="s-hint" hidden>Δεν βρέθηκε ελληνική φωνή. Σε Android: Ρυθμίσεις → Σύστημα → Γλώσσες → Μετατροπή κειμένου σε ομιλία → εγκατάσταση δεδομένων φωνής για Ελληνικά.</p>
-        <label class="set col"><span>Ταχύτητα ομιλίας: <b id="s-ratev">${settings.voiceRate}×</b></span><input type="range" id="s-rate" min="0.6" max="1.4" step="0.1" value="${settings.voiceRate}"></label>
-        <button class="btn" id="s-test">Δοκιμή φωνής</button>
+    const langBtns = LOCALES.map((l) => `<button data-lang="${l.id}" class="${getLocale() === l.id ? 'on' : ''}">${esc(l.native)}${isBeta(l.id) ? ` ${esc(t('settings.beta'))}` : ''}</button>`).join('');
+    view.innerHTML = `<header class="hd"><h1>${t('settings.title')}</h1></header>
+      <section class="blk"><h2>${t('settings.language')}</h2><div class="seg wide wrap" role="group" aria-label="${t('settings.languageAria')}">${langBtns}</div></section>
+      <section class="blk"><h2>${t('settings.voiceSection')}</h2>
+        <label class="set"><span>${t('settings.voiceOn')}</span><input type="checkbox" id="s-voice" ${settings.voiceOn ? 'checked' : ''}></label>
+        <label class="set col"><span>${t('settings.voice')}</span><select id="s-voicesel"><option value="">${t('voice.auto', { language: langName() })}</option></select></label>
+        <p class="hint" id="s-hint" hidden>${t('voice.noneFound', { language: langName() })}</p>
+        <label class="set col"><span>${t('settings.rate')} <b id="s-ratev">${settings.voiceRate}×</b></span><input type="range" id="s-rate" min="0.6" max="1.4" step="0.1" value="${settings.voiceRate}"></label>
+        <button class="btn" id="s-test">${t('settings.test')}</button>
         <p class="muted" id="s-testres" role="status"></p>
         <p class="hint" id="s-voicehelp" ${voice.isNative() ? '' : 'hidden'}>${voiceHelp()}</p></section>
-      <section class="blk"><h2>${SAFETY_TITLE}</h2><p class="hint">${SAFETY_NOTICE}</p></section>
-      <section class="blk"><h2>Προπονητής</h2><div class="seg wide wrap" role="group" aria-label="Avatar">${AVATARS.map(([k, l]) => `<button data-av="${k}" class="${settings.avatar === k ? 'on' : ''}">${l}</button>`).join('')}</div>
-        <a class="btn big" href="#/creator" id="s-creator">Επεξεργασία προπονητή</a>
+      <section class="blk"><h2>${safetyText.SAFETY_TITLE}</h2><p class="hint">${safetyText.SAFETY_NOTICE}</p></section>
+      <section class="blk"><h2>${t('settings.coach')}</h2><div class="seg wide wrap" role="group" aria-label="${t('settings.avatarAria')}">${AVATAR_IDS.map((k) => `<button data-av="${k}" class="${settings.avatar === k ? 'on' : ''}">${t(`avatar.${k}`)}</button>`).join('')}</div>
+        <a class="btn big" href="#/creator" id="s-creator">${t('settings.editCoach')}</a>
         <p class="muted" id="s-avnote" role="status"></p>
-        <label class="file">Φόρτωση δικού σου avatar (.glb)<input type="file" accept=".glb,model/gltf-binary" id="s-avfile"></label></section>
-      <section class="blk"><h2>Επίδειξη</h2><div class="seg wide" role="group" aria-label="Προεπιλεγμένη ταχύτητα">${SPEEDS.map((s) => `<button data-dspeed="${s}" class="${settings.speed === s ? 'on' : ''}">${s}×</button>`).join('')}</div></section>
-      <section class="blk"><h2>Μονάδες</h2><div class="seg wide" role="group" aria-label="Μονάδες">${['kg', 'lb'].map((u) => `<button data-unit="${u}" class="${settings.units === u ? 'on' : ''}">${u}</button>`).join('')}</div></section>
-      <section class="blk"><h2>Δεδομένα</h2><button class="btn danger" id="s-reset">Διαγραφή όλων των δεδομένων</button></section>
-      <section class="blk"><a class="btn" href="./third-party-notices.txt" ${voice.isNative() ? '' : 'target="_blank" rel="noopener"'}>Άδειες τρίτων</a></section>`;
+        <label class="file">${t('settings.uploadAvatar')}<input type="file" accept=".glb,model/gltf-binary" id="s-avfile"></label></section>
+      <section class="blk"><h2>${t('settings.demo')}</h2><div class="seg wide" role="group" aria-label="${t('settings.demoSpeed')}">${SPEEDS.map((s) => `<button data-dspeed="${s}" class="${settings.speed === s ? 'on' : ''}">${s}×</button>`).join('')}</div></section>
+      <section class="blk"><h2>${t('settings.units')}</h2><div class="seg wide" role="group" aria-label="${t('settings.units')}">${['kg', 'lb'].map((u) => `<button data-unit="${u}" class="${settings.units === u ? 'on' : ''}">${u}</button>`).join('')}</div></section>
+      <section class="blk"><h2>${t('settings.data')}</h2><button class="btn danger" id="s-reset">${t('settings.reset')}</button></section>
+      <section class="blk"><a class="btn" href="./third-party-notices.txt" ${voice.isNative() ? '' : 'target="_blank" rel="noopener"'}>${t('settings.licenses')}</a><p class="hint" id="s-disclaimer">${safetyText.FITNESS_DISCLAIMER}</p></section>`;
     const save = (patch) => { settings = store.setSettings(patch); voice.configure({ enabled: settings.voiceOn, voiceURI: settings.voiceURI, rate: settings.voiceRate }); };
     $(view, '#s-voice').addEventListener('change', (e) => save({ voiceOn: e.target.checked }));
     $(view, '#s-rate').addEventListener('input', (e) => { $(view, '#s-ratev').textContent = e.target.value + '×'; save({ voiceRate: +e.target.value }); });
     $(view, '#s-test').addEventListener('click', async () => {
       voice.unlock();
-      const res = $(view, '#s-testres'); res.textContent = 'Δοκιμή…';
+      const res = $(view, '#s-testres'); res.textContent = t('settings.testing');
       const r = await voice.testSpeak(T.setIntro({ set: 1, sets: 3, kind: 'reps', reps: 12 }) + ' ' + [3, 2, 1].map(T.numberWord).join(', ') + ', ' + T.goText());
       if (!res.isConnected) return;
       res.textContent = T.voiceTestText(r);
@@ -520,9 +528,9 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
       if (destroyed || !sel.isConnected) return;
       const sorted = [...vs];
       const native = voice.isNative();
-      const list = sorted.filter((v) => v.voiceURI && voice.isGreek(v)); // the entry without an id is the automatic choice
-      sel.innerHTML = '<option value="">Αυτόματη (ελληνική)</option>' + list.map((v) => `<option value="${esc(v.voiceURI)}" ${v.voiceURI === settings.voiceURI ? 'selected' : ''}>${esc(native ? v.name : `${v.name} (${v.lang})`)}</option>`).join('');
-      $(view, '#s-hint').hidden = vs.some(voice.isGreek);
+      const list = sorted.filter((v) => v.voiceURI && voice.isLangVoice(v)); // the entry without an id is the automatic choice
+      sel.innerHTML = `<option value="">${t('voice.auto', { language: langName() })}</option>` + list.map((v) => `<option value="${esc(v.voiceURI)}" ${v.voiceURI === settings.voiceURI ? 'selected' : ''}>${esc(native ? v.name : `${v.name} (${v.lang})`)}</option>`).join('');
+      $(view, '#s-hint').hidden = voice.hasVoice() || vs.some(voice.isLangVoice);
       sel.closest('label').hidden = !list.length;
     };
     voice.listVoices(fillVoices);
@@ -530,20 +538,21 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
     $$(view, '[data-av]').forEach((b) => b.addEventListener('click', async () => {
       const k = b.dataset.av;
       const d = await avatarDetail(k);
-      if (!d) { toast('Φόρτωσε πρώτα ένα αρχείο .glb'); return; }
+      if (!d) { toast(t('settings.needGlb')); return; }
       if (!sel.isConnected) return; // left Settings while the data was loading
       save({ avatar: k }); syncAvatarSeg(); emitAvatar(d);
     }));
     $(view, '#s-avfile').addEventListener('change', async (e) => {
       const f = e.target.files[0]; if (!f) return;
-      if ((await store.putAvatar(f)) === null) { toast('Αποτυχία αποθήκευσης'); return; }
-      save({ avatar: 'custom' }); syncAvatarSeg(); emitAvatar({ avatar: 'custom', blob: f }); toast('Ο προπονητής άλλαξε');
+      if ((await store.putAvatar(f)) === null) { toast(t('settings.saveFailed')); return; }
+      save({ avatar: 'custom' }); syncAvatarSeg(); emitAvatar({ avatar: 'custom', blob: f }); toast(t('settings.coachChanged'));
     });
     $$(view, '[data-dspeed]').forEach((b) => b.addEventListener('click', () => { save({ speed: +b.dataset.dspeed }); $$(view, '[data-dspeed]').forEach((x) => x.classList.toggle('on', x === b)); }));
+    $$(view, '[data-lang]').forEach((b) => b.addEventListener('click', () => changeLocale(b.dataset.lang)));
     $$(view, '[data-unit]').forEach((b) => b.addEventListener('click', () => { save({ units: b.dataset.unit }); $$(view, '[data-unit]').forEach((x) => x.classList.toggle('on', x === b)); }));
     $(view, '#s-reset').addEventListener('click', async () => {
-      if (!confirm('Θα διαγραφούν το ιστορικό, οι ρυθμίσεις και τα αρχεία σου. Συνέχεια;')) return;
-      await store.resetAll(); selfAvatar = null; settings = store.getSettings(); save({}); toast('Τα δεδομένα διαγράφηκαν'); settingsScreen();
+      if (!confirm(t('settings.resetConfirm'))) return;
+      await store.resetAll(); selfAvatar = null; settings = store.getSettings(); save({}); toast(t('settings.resetDone')); settingsScreen();
       applyAvatarSetting(); // the erased coach must not stay on screen
     });
   }
@@ -561,7 +570,7 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
     let mountCreator;
     try { ({ mountCreator } = await import('./avatar-creator.js')); } catch (err) {
       console.error(err);
-      if (!gone && !destroyed) { view.innerHTML = `<header class="hd">${back('#/settings')}<h1>Δημιουργία προπονητή</h1></header>`; bindBack(view); offerReload(); }
+      if (!gone && !destroyed) { view.innerHTML = `<header class="hd">${back('#/settings')}<h1>${t('creator.title')}</h1></header>`; bindBack(view); offerReload(); }
       return;
     }
     if (gone || destroyed) return;
@@ -572,7 +581,7 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
         selfAvatar = obj; saved = true;
         settings = store.setSettings({ avatar: 'self' });
         emitAvatar({ avatar: 'self', self: obj });
-        toast('Ο προπονητής αποθηκεύτηκε');
+        toast(t('creator.saved'));
         return true;
       },
       exit() { location.hash = '#/settings'; },
@@ -581,10 +590,10 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
   /** A lazy part of the app could not be loaded (offline, or replaced by an update): offer a reload. */
   function offerReload() {
     if ($(rootEl, '#gb-reload')) return;
-    view.insertAdjacentHTML('beforebegin', '<div class="hint banner" id="gb-reload" role="alert"><p>Ένα μέρος της εφαρμογής δεν φορτώθηκε. Έλεγξε τη σύνδεση και κάνε επαναφόρτωση.</p><button type="button" class="btn primary">Επαναφόρτωση</button></div>');
+    view.insertAdjacentHTML('beforebegin', `<div class="hint banner" id="gb-reload" role="alert"><p>${t('common.reloadMsg')}</p><button type="button" class="btn primary">${t('common.reload')}</button></div>`);
     $(rootEl, '#gb-reload button').addEventListener('click', () => location.reload());
   }
-  function notFound() { view.innerHTML = `<header class="hd">${back()}<h1>Δεν βρέθηκε</h1></header><p class="empty">Η σελίδα που ζήτησες δεν υπάρχει.</p>`; bindBack(view); }
+  function notFound() { view.innerHTML = `<header class="hd">${back()}<h1>${t('common.notFoundTitle')}</h1></header><p class="empty">${t('common.notFoundText')}</p>`; bindBack(view); }
 
   // ---------- router ----------
   function route() {
@@ -632,15 +641,28 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
     noticeOpen = true; view.inert = true; tabs.inert = true;
     const box = document.createElement('div');
     box.className = 'modal';
-    box.innerHTML = `<div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="gb-safety-h"><h2 id="gb-safety-h">${SAFETY_TITLE}</h2><p>${SAFETY_NOTICE}</p><button type="button" class="btn primary big">Κατάλαβα</button></div>`;
+    box.innerHTML = `<div class="modal-box" role="dialog" aria-modal="true" aria-labelledby="gb-safety-h"><h2 id="gb-safety-h">${safetyText.SAFETY_TITLE}</h2><p>${safetyText.SAFETY_NOTICE}</p><button type="button" class="btn primary big">${t('common.ack')}</button></div>`;
     $(box, 'button').addEventListener('click', () => {
       settings = store.setSettings({ safetyAck: true });
       noticeOpen = false; view.inert = false; tabs.inert = false; box.remove();
     });
     rootEl.appendChild(box);
   }
-  if (!settings.safetyAck) showSafetyNotice();
+  /** Switches the language: loads the bundle, saves the setting, redraws the tabs and the current screen. */
+  async function changeLocale(id) {
+    try { await setLocale(id); } catch (err) { console.error(err); toast(t('settings.languageFailed')); return; }
+    settings = store.setSettings({ locale: id });
+    await voice.setLanguage(id);
+    voice.configure({ enabled: settings.voiceOn, voiceURI: settings.voiceURI, rate: settings.voiceRate });
+    renderChrome();
+    if (location.hash.startsWith('#/settings')) settingsScreen(); else route();
+  }
   (async () => {
+    // The saved language is applied before the first screen, so nothing flashes in another language.
+    try { await setLocale(settings.locale); } catch (err) { console.error(err); }
+    voice.setLanguage(getLocale());
+    renderChrome();
+    if (!settings.safetyAck) showSafetyNotice();
     if (!D) D = await import('./data.js');
     if (destroyed) return;
     selfAvatar = await store.getSelfAvatar();
@@ -648,7 +670,7 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
     // the viewer already loads the default coach; only an upload or a saved self avatar replaces it
     if (settings.avatar !== store.DEFAULT_SETTINGS.avatar || selfAvatar) await applyAvatarSetting();
     route();
-  })().catch((err) => { console.error(err); view.innerHTML = '<p class="empty">Η εφαρμογή δεν φορτώθηκε. Έλεγξε τη σύνδεση και άνοιξέ την ξανά.</p>'; });
+  })().catch((err) => { console.error(err); view.innerHTML = `<p class="empty">${t('common.appFailed')}</p>`; });
 
   return {
     navigate(hash) { location.hash = hash; },

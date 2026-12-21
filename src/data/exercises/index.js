@@ -3,16 +3,21 @@ import back from './back.js';
 import core from './core.js';
 import shoulders from './shoulders.js';
 import other from './other.js';
+import { getLocale } from '../../i18n/index.js';
+import { liveList, localiseExercise } from '../../i18n/localise.js';
 
-export const EXERCISES = [...knees, ...back, ...core, ...shoulders, ...other];
+/** Structure only (ids, numbers, flags). Text is added per locale by localiseExercise(). */
+export const EXERCISE_DEFS = [...knees, ...back, ...core, ...shoulders, ...other];
 
-const map = new Map(EXERCISES.map((e) => [e.id, e]));
+let map = new Map();
+// Localised exercises of the active locale; the array is refilled in place when the locale changes.
+export const EXERCISES = liveList(EXERCISE_DEFS, localiseExercise, (list) => { map = new Map(list.map((e) => [e.id, e])); });
 
 export const byId = (id) => map.get(id) || null;
 
 export const byArea = (areaId) => EXERCISES.filter((e) => e.areas.includes(areaId));
 
-const norm = (s) => String(s || '').toLocaleLowerCase('el').normalize('NFD').replace(/[̀-ͯ]/g, '');
+const norm = (s) => String(s || '').toLocaleLowerCase(getLocale()).normalize('NFD').replace(/[̀-ͯ]/g, '');
 
 export function filter({ area, equipment, level, q } = {}) {
   const query = norm(q);

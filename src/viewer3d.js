@@ -1,6 +1,6 @@
 // Real 3D viewer implementing the viewer contract (src/ui/viewer-contract.md).
 // createViewer3D({ modelBase }) -> viewer. Extra events are dispatched on the mounted container:
-//   'gb:avatar-error' (detail { message, error, avatar, fallback })  Greek message; `avatar` could not be loaded and
+//   'gb:avatar-error' (detail { message, error, avatar, fallback })  message in the active language; `avatar` could not be loaded and
 //                     `fallback` ('self', the default coach; null when there is none left) is shown instead
 //   'gb:avatar-loaded' (detail { avatar })  the avatar now shown (also after a fallback)
 //   'gb:status'       (detail { status, busy })  status 'loading' | 'ready' | 'failed' (no coach to show, so no
@@ -10,6 +10,7 @@ import * as THREE from 'three';
 import { GLTFLoader } from 'three/examples/jsm/loaders/GLTFLoader.js';
 import { createStage } from './scene/stage.js';
 import { disposeObject } from './scene/dispose.js';
+import { t } from './i18n/index.js';
 import { normalizePose, buildPresets, lerpPose } from './rig/pose.js';
 import { applyLife } from './rig/timeline.js';
 import { getAnimation, hasAnimation } from './anim/index.js';
@@ -22,10 +23,11 @@ const DEFAULT_AVATAR = DEFAULT_SETTINGS.avatar;
 
 export const TRANSITION_S = 0.6;
 export const FADE_MS = 150;
-export const MSG_AVATAR_ERROR = 'Το μοντέλο δεν είναι συμβατό (απαιτείται σκελετός Mixamo). Χρησιμοποιείται ο βασικός προπονητής.';
-export const MSG_AVATAR_NONE = 'Ο προπονητής δεν φορτώθηκε. Η προπόνηση συνεχίζει χωρίς αυτόν. Άνοιξε ξανά την εφαρμογή με σύνδεση.';
-export const MSG_SELF_ERROR = 'Δεν ήταν δυνατή η δημιουργία του προπονητή σου. Χρησιμοποιείται ο βασικός προπονητής.';
-export const MSG_MEDIA_ERROR = 'Δεν ήταν δυνατή η φόρτωση του πολυμέσου.';
+// Message keys (ui.viewer.*); the text comes from the active language through t().
+export const MSG_AVATAR_ERROR = 'viewer.avatarError';
+export const MSG_AVATAR_NONE = 'viewer.avatarNone';
+export const MSG_SELF_ERROR = 'viewer.selfError';
+export const MSG_MEDIA_ERROR = 'viewer.mediaError';
 
 /**
  * Coach to try after `kind` failed to load: 'self' (the default coach, loaded without data) or null when the default
@@ -37,8 +39,8 @@ export function avatarFallback(kind, detail = {}) {
 
 /** Message for a coach that could not be shown. */
 export function avatarErrorMessage(kind, detail = {}) {
-  if (!avatarFallback(kind, detail)) return MSG_AVATAR_NONE;
-  return kind === 'self' ? MSG_SELF_ERROR : MSG_AVATAR_ERROR;
+  if (!avatarFallback(kind, detail)) return t(MSG_AVATAR_NONE);
+  return t(kind === 'self' ? MSG_SELF_ERROR : MSG_AVATAR_ERROR);
 }
 
 /** Normalized cycle clock that reports phase crossings and cycle wraps. Pure, testable. */
@@ -370,7 +372,7 @@ export function createViewer3D({ modelBase = './models/' } = {}) {
       video.setAttribute('playsinline', ''); video.setAttribute('muted', '');
       video.playbackRate = speed;
       video.style.cssText = 'position:absolute;inset:0;width:100%;height:100%;object-fit:contain;background:#0e1015;z-index:2';
-      video.addEventListener('error', () => { emit('gb:media-error', { message: MSG_MEDIA_ERROR }); setMedia({ type: 'procedural' }); });
+      video.addEventListener('error', () => { emit('gb:media-error', { message: t(MSG_MEDIA_ERROR) }); setMedia({ type: 'procedural' }); });
       container.appendChild(video);
       canvas.style.visibility = 'hidden';
       if (playing) video.play().catch(() => {});
@@ -389,7 +391,7 @@ export function createViewer3D({ modelBase = './models/' } = {}) {
       } catch (err) {
         if (token !== mediaToken) return;
         console.warn('clip failed', err);
-        emit('gb:media-error', { message: MSG_MEDIA_ERROR });
+        emit('gb:media-error', { message: t(MSG_MEDIA_ERROR) });
         media = { type: 'procedural' };
       }
     }

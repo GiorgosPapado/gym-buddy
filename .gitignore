@@ -22,7 +22,7 @@ npm-debug.log*
 Thumbs.db
 desktop.ini
 
-# Source art: never committed (only CC0, MIT-compatible or own work goes into public/)
+# Source art: never committed (only CC0, redistributable-licence or own work goes into public/)
 *.fbx
 
 # Local Claude Code settings

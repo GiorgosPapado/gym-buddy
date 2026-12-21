@@ -1,3 +1,4 @@
+import './support/el.js';
 // Pins: cuff guidance is spoken in full at the exercise intro (the countdown `count` must not cancel it), the ACL line
 // follows the safety line for ankles, and the spoken cuff state drives the next intro's change phrase.
 // Needs: pure Node (fake speechSynthesis stub, real voice.js queue logic). Run: node --test tests/cuff-voice-flow.test.js

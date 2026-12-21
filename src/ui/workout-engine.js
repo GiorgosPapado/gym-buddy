@@ -34,7 +34,7 @@ export function introPartsWithCuffs(args, prevOn = null, curOn = null) {
   if (curOn) {
     for (const p of cuffGuidancePhrases(curOn).slice(1)) {
       guidance.push(p);
-      if (p === CUFF_SAFETY && curOn === 'ankles') guidance.push(CUFF_ACL); // safety line must always include the ACL line for ankles
+      if (CUFF_ACL && p === CUFF_SAFETY && curOn === 'ankles') guidance.push(CUFF_ACL); // safety line must always include the ACL line for ankles
     }
   }
   return { intro: [change, text].filter(Boolean).join(' '), guidance };

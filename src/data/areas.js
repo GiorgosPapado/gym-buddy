@@ -1,24 +1,7 @@
-export const AREAS = [
-  { id: 'knees', label: 'Γόνατα', icon: '🦵', blurb: 'Ενδυνάμωση των μυών που προστατεύουν και στηρίζουν τις αρθρώσεις των γονάτων.' },
-  { id: 'back', label: 'Μέση & Πλάτη', icon: '🧍', blurb: 'Κινητικότητα και δύναμη για μια υγιή σπονδυλική στήλη χωρίς πόνο.' },
-  { id: 'waist', label: 'Κοιλιακοί & Κορμός', icon: '🎯', blurb: 'Εργασία για τον κορμό, τη σταθερότητα και τους εν τω βάθει κοιλιακούς.' },
-  { id: 'shoulders', label: 'Ώμοι', icon: '💪', blurb: 'Κινητικότητα, στροφικός πετάλος και έλεγχος της ωμοπλάτης.' },
-  { id: 'hips', label: 'Ισχία', icon: '🍑', blurb: 'Χαλάρωση των σφιγμένων ισχίων και ενδυνάμωση των γλουτών για ανακούφιση γονάτων και μέσης.' },
-  { id: 'neck', label: 'Αυχένας', icon: '🧣', blurb: 'Ανακούφιση από την ένταση της καθιστικής στάσης και καλύτερη στάση του αυχένα.' },
-  { id: 'wrists', label: 'Καρποί', icon: '🤲', blurb: 'Ευκινησία για καρπούς και πήχεις, για πληκτρολόγηση και άρση βαρών.' },
-  { id: 'arms', label: 'Χέρια', icon: '🦾', blurb: 'Ενδυνάμωση δικεφάλων και τρικεφάλων με αλτήρες.' },
-  { id: 'legs', label: 'Πόδια', icon: '🏃', blurb: 'Δυνατοί τετρακέφαλοι, οπίσθιοι μηριαίοι, γλουτοί και γάμπες.' },
-  { id: 'fullbody', label: 'Όλο το σώμα', icon: '🔥', blurb: 'Κινήσεις ολόκληρου του σώματος για καρδιοαναπνευστική αντοχή.' },
-];
+// Body areas and equipment: structure in area-defs.js, labels in src/i18n/locales/<lang>/content.js.
+// The exported arrays always hold the active locale's text (refilled in place when the locale changes).
+import { AREA_DEFS, EQUIPMENT_DEFS } from './area-defs.js';
+import { liveList, localiseArea, localiseEquipment } from '../i18n/localise.js';
 
-export const EQUIPMENT = [
-  { id: 'none', label: 'Χωρίς εξοπλισμό', icon: '🚫' },
-  { id: 'band', label: 'Λάστιχο αντίστασης', icon: '🪢' },
-  { id: 'dumbbells', label: 'Αλτήρες', icon: '🏋️' },
-  { id: 'chair', label: 'Καρέκλα', icon: '🪑' },
-  { id: 'step', label: 'Σκαλοπάτι', icon: '🪜' },
-  { id: 'jumprope', label: 'Σχοινάκι', icon: '➰' },
-  { id: 'mat', label: 'Στρώμα', icon: '🧘' },
-  // `short` is the chip text (phone width); `label` is the full name / title.
-  { id: 'cuffs', label: 'Βαράκια αστραγάλου/καρπού', short: 'Βαράκια', icon: '⚖️' },
-];
+export const AREAS = liveList(AREA_DEFS, localiseArea);
+export const EQUIPMENT = liveList(EQUIPMENT_DEFS, localiseEquipment);

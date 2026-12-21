@@ -29,10 +29,13 @@ test('notices: MediaPipe, MakeHuman CC0 and the Android libraries are listed', (
   assert.ok(read('public/vendor/mediapipe/NOTICE').length > 0);
 });
 
-test('notices: package metadata declares MIT and LICENSE points to the notices', () => {
-  assert.equal(pkg.license, 'MIT');
+test('notices: package metadata declares all rights reserved and LICENSE points to the notices', () => {
+  assert.equal(pkg.license, 'SEE LICENSE IN LICENSE');
   const license = read('LICENSE');
-  assert.match(license, /^MIT License/);
+  assert.match(license, /^Copyright \(c\) 2026 GiorgosPapado\. All rights reserved\./);
+  assert.match(license, /defe0f5/);
+  assert.match(read('LICENSE-MIT-defe0f5'), /^MIT License/);
+  assert.match(read('THIRD_PARTY_NOTICES.md'), /all rights reserved/i);
   assert.match(read('README.md'), /THIRD_PARTY_NOTICES\.md|third-party-notices/);
   assert.doesNotMatch(license, /Mixamo/i);
 });

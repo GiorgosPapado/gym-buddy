@@ -46,7 +46,8 @@ export function buildNotices(root = ROOT) {
   const vendor = join(root, 'public', 'vendor', 'mediapipe');
   const parts = [
     'Third-party notices for Gym Buddy\n\n'
-      + 'Gym Buddy is released under the MIT licence. It includes the third-party software and data\n'
+      + 'Gym Buddy itself is all rights reserved (the initial public release, commit defe0f5, remains\n'
+      + 'available under the MIT licence). It includes the third-party software and data\n'
       + 'listed below, each under its own licence.',
     ...runtimePackages(root).map((name) => packageSection(root, name)),
     section('MediaPipe Tasks Vision 1.3.0 and pose landmarker model (Apache-2.0)',

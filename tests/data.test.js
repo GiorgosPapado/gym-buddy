@@ -1,3 +1,4 @@
+import './support/el.js';
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { AREAS, EQUIPMENT } from '../src/data/areas.js';
@@ -99,7 +100,7 @@ test('cuff constants and equipment entry', () => {
   assert.equal(eq.label, 'Βαράκια αστραγάλου/καρπού');
   assert.equal(eq.short, 'Βαράκια');
   assert.ok(CUFF_SAFETY.includes('Αν νιώσεις πόνο στο γόνατο ή στη μέση') && greek.test(CUFF_SAFETY));
-  assert.ok(CUFF_ACL.includes('ΠΧΣ (χιαστός)') && greek.test(CUFF_ACL));
+  assert.ok(CUFF_ACL.includes('ευαίσθητες αρθρώσεις') && greek.test(CUFF_ACL));
   assert.equal(CUFF_HEAVY, '2 κιλά είναι βαρύ, ξεκίνα χωρίς βαράκια.');
   for (const s of [CUFF_PROGRESS, CUFF_DISCLAIMER]) assert.ok(greek.test(s));
 });
@@ -187,3 +188,39 @@ test('the warm-up routine is never picked as the workout of the day', async () =
     assert.ok(!pickToday(ROUTINES, [{}], day).warmup);
   }
 });
+
+// ---- schema checks that are language-neutral: run for every locale that has text (the rest stay `todo` until translated)
+const { LOCALE_IDS } = await import('../src/i18n/locales.js');
+const { loadLocale, getBundle, setLocale } = await import('../src/i18n/index.js');
+await Promise.all(LOCALE_IDS.map((id) => loadLocale(id)));
+
+for (const id of LOCALE_IDS) {
+  const hasText = Object.keys(getBundle(id).exercises).length > 0;
+  test(`[${id}] exercise text schema: counts, cue length, short spoken phases, cuff safety lines`, { todo: !hasText && 'locale has no text yet' }, async () => {
+    await setLocale(id);
+    try {
+      const cuff = await import('../src/data/cuffs.js');
+      for (const e of EXERCISES) {
+        const w = `${id}/${e.id}`;
+        for (const k of ['name', 'summary', 'setup', 'safety', 'easier', 'harder']) assert.ok(nonEmpty(e[k]), `${w} ${k}`);
+        assert.ok(e.steps.length >= 4 && e.steps.length <= 7, `${w} steps`);
+        assert.ok(e.cues.length >= 3 && e.cues.length <= 6, `${w} cues`);
+        assert.ok(e.mistakes.length >= 3 && e.mistakes.length <= 5, `${w} mistakes`);
+        for (const s of [...e.steps, ...e.cues, ...e.mistakes]) assert.ok(nonEmpty(s), `${w} text`);
+        e.cues.forEach((c) => assert.ok(c.split(/\s+/).length <= 6, `${w} cue too long: ${c}`));
+        assert.ok(e.phases.length >= 2, `${w} phases`);
+        e.phases.forEach((ph) => {
+          assert.ok(nonEmpty(ph.label), `${w} phase label`);
+          assert.ok(ph.say === null || (nonEmpty(ph.say) && ph.say.split(/\s+/).length <= 3), `${w} say short`);
+        });
+        assert.ok(e.muscles.primary.length >= 1 && e.muscles.primary.every(nonEmpty), `${w} muscles`);
+        if (e.cuffsOn) {
+          assert.ok(e.safety.includes(cuff.CUFF_SAFETY) && nonEmpty(e.cuffCaution), `${w} cuff safety`);
+          if (e.cuffsOn === 'ankles') assert.ok(e.safety.includes(cuff.CUFF_ACL), `${w} ankle line`);
+        }
+      }
+    } finally {
+      await setLocale('el');
+    }
+  });
+}

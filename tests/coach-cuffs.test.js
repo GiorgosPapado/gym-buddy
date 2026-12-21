@@ -1,3 +1,4 @@
+import './support/el.js';
 // Pins the Greek cuff-weight voice phrases (src/coach/voice-text.js). Pure: no GLBs or browser. Run with `npm test`.
 import test from 'node:test';
 import assert from 'node:assert/strict';
@@ -13,7 +14,7 @@ test('on phrases: ankles vs wrists, fixed weight', () => {
   assert.equal(T.cuffOnText('ankles'), 'Φόρεσε τα βαράκια στους αστραγάλους, δύο κιλά το καθένα.');
   assert.equal(T.cuffOnText('wrists'), 'Φόρεσε τα βαράκια στους καρπούς, δύο κιλά το καθένα.');
   assert.equal(T.cuffOnText(null), null);
-  assert.equal(T.CUFF_KG_WORDS, 'δύο κιλά το καθένα');
+  assert.equal(T.cuffKgWords(), 'δύο κιλά το καθένα');
 });
 test('off and move phrases', () => {
   assert.equal(T.cuffOffText(), 'Βγάλε τα βαράκια.');
@@ -32,7 +33,7 @@ test('cuffChangeText covers on, off, move and unchanged', () => {
 test('hint, disclaimer and safety lines', () => {
   assert.equal(T.cuffProgressHintText(), 'Ξεκίνα χωρίς βαράκια, μετά με βαράκια και λιγότερες επαναλήψεις.');
   assert.match(T.cuffDisclaimerText(), /όχι ιατρική συμβουλή/);
-  assert.equal(T.cuffSafetyText(), 'Αν νιώσεις πόνο στο γόνατο ή στη μέση, σταμάτα· συμβουλέψου φυσικοθεραπευτή.');
+  assert.equal(T.cuffSafetyText(), 'Αν νιώσεις πόνο στο γόνατο ή στη μέση, σταμάτα και ρώτα τον γιατρό σου αν επιμένει.');
 });
 test('phrases are Greek only and short enough for TTS', () => {
   for (const p of allPhrases()) {

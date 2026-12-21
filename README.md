@@ -1,7 +1,7 @@
 # Gym Buddy
 
 An exercise coach that runs in the browser and as an Android app.
-A 3D coach demonstrates rehab and strength exercises and gives voice cues in Greek.
+A 3D coach demonstrates fitness, strength and mobility exercises for healthy adults and gives voice cues in Greek.
 
 - **Focus areas:** knees, back and core first, then shoulders
 - **Equipment:** bodyweight, resistance bands, dumbbells, and one pair of 2 kg ankle/wrist cuff weights
@@ -11,9 +11,8 @@ A 3D coach demonstrates rehab and strength exercises and gives voice cues in Gre
 - **Coach:** a parametric CC0 body that you can adjust in the app, or your own `.glb` model
 - **Works offline** as an installable PWA
 
-The app gives general guidance, not medical advice. Confirm with a
-physiotherapist or doctor before you start, especially after an injury or
-surgery.
+The app gives general fitness guidance, not medical advice. After any injury
+or surgery, get clearance from your doctor or physiotherapist first.
 
 ## Getting started
 
@@ -57,8 +56,11 @@ different heights and body shapes.
 
 ## License
 
-The code and the graphics are MIT licensed; see [LICENSE](LICENSE). Commercial
-use is allowed.
+The code and the graphics are all rights reserved; see [LICENSE](LICENSE). You
+may view the source on GitHub. Copying, modifying, distributing or selling it
+needs written permission. The initial public release (commit `defe0f5`) was
+published under the MIT licence and stays available under it; the text is in
+[LICENSE-MIT-defe0f5](LICENSE-MIT-defe0f5).
 
 The coach body, hair and outfit are CC0 or original work of this project; see
 [public/models/body/LICENSE.md](public/models/body/LICENSE.md). Third-party

@@ -1,61 +1,40 @@
-// "Δημιουργία προπονητή": the self-avatar creator screen (Greek). mountCreator(view, ctx) -> { dispose, ready }
+// The self-avatar creator screen . mountCreator(view, ctx) -> { dispose, ready }
 // The live preview reuses the app's single 3D viewer (no second renderer): every slider change rebuilds the body
 // (debounced) through viewer.setAvatar({ avatar: 'self', self, preview: true }). The body engine (src/body/*) is
 // loaded lazily, so this module and its pure helpers stay importable from Node tests.
+import { t } from '../i18n/index.js';
 import { loadBodyModule } from '../body-modules.js';
 import { HAIR_STYLES, HAIR_COLORS, OUTFITS, OUTFIT_COLORS, normalizeLook } from '../body/preset-catalog.js';
 
 export const REBUILD_MS = 80;
-export const GROUP_TITLES = { body: 'Σώμα', proportions: 'Αναλογίες' };
-/** Our own skin-tone palette (light -> dark). `color` is sRGB hex. */
-export const SKIN_TONES = [
-  { id: 'very-light', label: 'Πολύ ανοιχτό', color: '#f6dcc8' },
-  { id: 'light', label: 'Ανοιχτό', color: '#ebc09b' },
-  { id: 'medium', label: 'Σιτέ', color: '#d9a47a' },
-  { id: 'olive', label: 'Ελαιώδες', color: '#bb8156' },
-  { id: 'dark', label: 'Σκούρο', color: '#8d5a3b' },
-  { id: 'very-dark', label: 'Πολύ σκούρο', color: '#5d3a26' },
+/** Group titles by group id, read from the active language. */
+export const GROUP_TITLES = new Proxy({}, { get: (_, g) => (typeof g === 'string' ? t(`creator.groups.${g}`) : undefined) });
+const SKIN_DEFS = [
+  { id: 'very-light', color: '#f6dcc8' },
+  { id: 'light', color: '#ebc09b' },
+  { id: 'medium', color: '#d9a47a' },
+  { id: 'olive', color: '#bb8156' },
+  { id: 'dark', color: '#8d5a3b' },
+  { id: 'very-dark', color: '#5d3a26' },
 ];
+/** Our own skin-tone palette (light -> dark). `color` is sRGB hex; `label` reads the active language. */
+export const SKIN_TONES = SKIN_DEFS.map((x) => Object.defineProperty({ ...x }, 'label', { get: () => t(`creator.skin.${x.id}`), enumerable: true }));
 export const DEFAULT_SKIN = SKIN_TONES[2].color;
-const VIEWS = [['front', 'Μπροστά'], ['side', 'Πλάγια'], ['auto', 'Περιστροφή']];
+const VIEWS = ['front', 'side', 'auto'];
 
-const MSG = {
-  title: 'Δημιουργία προπονητή',
-  intro: 'Ρύθμισε το σώμα του προπονητή ώστε να σου μοιάζει. Όλα γίνονται μόνο στη συσκευή σου.',
-  skin: 'Χρώμα δέρματος', hair: 'Μαλλιά', hairStyle: 'Στυλ μαλλιών', hairColor: 'Χρώμα μαλλιών',
-  outfit: 'Ρούχα', outfitStyle: 'Στυλ ρούχων', outfitColor: 'Χρώμα ρούχων',
-  save: 'Αποθήκευση', reset: 'Επαναφορά', cancel: 'Ακύρωση',
-  saved: 'Ο προπονητής αποθηκεύτηκε',
-  saveFailed: 'Αποτυχία αποθήκευσης',
-  noPreview: 'Η προεπισκόπηση δεν είναι διαθέσιμη.',
-  unavailable: 'Η δημιουργία προπονητή δεν είναι διαθέσιμη ακόμη.',
-  photos: 'Από φωτογραφίες',
-  photosHint: 'Βγάλε μια φωτογραφία ολόσωμη, όρθιος, με τα χέρια λίγο ανοιχτά και ολόκληρο το σώμα στο κάδρο. Η πλάγια είναι προαιρετική. Οι φωτογραφίες δεν φεύγουν από τη συσκευή.',
-  front: 'Φωτογραφία μπροστά', side: 'Φωτογραφία πλάγια (προαιρετική)',
-  measure: 'Υπολογισμός από φωτογραφίες', measuring: 'Υπολογισμός…',
-  measured: 'Οι αναλογίες ενημερώθηκαν. Μπορείς να τις διορθώσεις με τα ρυθμιστικά.',
-  // Non-blocking: shown after the sliders were already updated. Keys of `hints` are the WARN codes from src/body/measure.js.
-  warn: {
-    general: 'Αυτό δεν φαίνεται σωστό. Καλύτερα ξαναβγάλε τη φωτογραφία: όρθια στάση, ίσια προς την κάμερα, κάμερα στο ύψος της μέσης.',
-    hints: {
-      extreme: 'Κάποιες αναλογίες βγήκαν ασυνήθιστες.',
-      proportions: 'Οι αναλογίες ποδιών και κορμού δεν φαίνονται σωστές.',
-      turned: 'Το σώμα φαίνεται γυρισμένο ή λοξό.',
-      'low-visibility': 'Μέρος του σώματος φαίνεται θαμπά ή κρύβεται.',
-      cropped: 'Τα πόδια ή το κεφάλι κόβονται από το κάδρο. Βάλε όλο το σώμα μέσα στη φωτογραφία.',
-      'multiple-people': 'Βρέθηκε πάνω από ένα άτομο στη φωτογραφία. Χρησιμοποιήθηκε το πιο μεγάλο, καλύτερα να είσαι μόνος στο κάδρο.',
-    },
+const GROUPS = new Set(['warn', 'warn.hints', 'errors']);
+/** Creator texts of the active language (creator.msg.*): MSG.title, MSG.errors[code]; unknown codes give undefined. */
+const msgNode = (path) => new Proxy({}, {
+  get(_, k) {
+    if (typeof k !== 'string') return undefined;
+    const full = path ? `${path}.${k}` : k;
+    if (GROUPS.has(full)) return msgNode(full);
+    const key = `creator.msg.${full}`;
+    const text = t(key);
+    return text === key ? undefined : text;
   },
-  sideSkipped: 'Η πλάγια φωτογραφία δεν χρησιμοποιήθηκε (δεν φαίνεται καθαρά ολόκληρο το σώμα). Οι αναλογίες βγήκαν μόνο από τη φωτογραφία μπροστά.',
-  errors: {
-    decode: 'Η φωτογραφία δεν μπορεί να ανοιχτεί (π.χ. μορφή HEIC). Δοκίμασε JPG ή PNG.',
-    'no-front': 'Διάλεξε πρώτα τη φωτογραφία μπροστά.',
-    'no-person': 'Δεν βρέθηκε σώμα στη φωτογραφία.',
-    'not-visible': 'Το σώμα δεν φαίνεται ολόκληρο. Βάλε όλο το σώμα στο κάδρο.',
-    unsupported: 'Η ανάλυση φωτογραφιών δεν λειτουργεί σε αυτή τη συσκευή.',
-    default: 'Η ανάλυση απέτυχε. Δοκίμασε άλλη φωτογραφία.',
-  },
-};
+});
+const MSG = msgNode('');
 export { MSG as CREATOR_TEXT };
 
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -158,7 +137,7 @@ export function mountCreator(view, ctx) {
   } catch (e) {
     console.warn('body engine unavailable', e);
     if (disposed) return;
-    view.innerHTML = `<header class="hd"><button class="icon-btn back" data-cancel aria-label="Πίσω">‹</button><h1>${MSG.title}</h1></header><p class="empty">${MSG.unavailable}</p>`;
+    view.innerHTML = `<header class="hd"><button class="icon-btn back" data-cancel aria-label="${t('common.back')}">‹</button><h1>${MSG.title}</h1></header><p class="empty">${MSG.unavailable}</p>`;
     view.querySelector('[data-cancel]').addEventListener('click', () => ctx.exit(false));
     return;
   }
@@ -177,9 +156,9 @@ export function mountCreator(view, ctx) {
   const swatches = SKIN_TONES.map((t) => `<button type="button" role="radio" class="swatch" data-skin="${t.color}" style="--sw:${t.color}" title="${esc(t.label)}" aria-label="${esc(t.label)}" aria-checked="${t.color === draft.skin}"></button>`).join('');
 
   view.innerHTML = `<div class="ex-layout cr">
-    <div class="viewer-col"><div class="viewer-box cr-box" id="vbox"><button class="icon-btn back" data-cancel aria-label="Πίσω">‹</button>
+    <div class="viewer-col"><div class="viewer-box cr-box" id="vbox"><button class="icon-btn back" data-cancel aria-label="${t('common.back')}">‹</button>
       <div class="vo top"><span class="badge soft" data-note hidden>${MSG.noPreview}</span></div>
-      <div class="vo bottom"><div class="seg" role="group" aria-label="Γωνία κάμερας">${VIEWS.map(([k, l]) => `<button data-view="${k}" class="${k === 'auto' ? 'on' : ''}">${l}</button>`).join('')}</div></div></div></div>
+      <div class="vo bottom"><div class="seg" role="group" aria-label="${t('overlay.camera')}">${VIEWS.map((k) => `<button data-view="${k}" class="${k === 'auto' ? 'on' : ''}">${t(`view.${k}`)}</button>`).join('')}</div></div></div></div>
     <div class="content"><header class="hd"><h1>${MSG.title}</h1></header><p class="muted">${MSG.intro}</p>
       <section class="blk"><h2>${MSG.photos}</h2><p class="muted">${MSG.photosHint}</p>
         <label class="set col"><span>${MSG.front}</span><input type="file" accept="image/*" data-photo="front"></label>

@@ -1,3 +1,4 @@
+import './support/el.js';
 /**
  * Pins the preset catalogue (src/body/preset-catalog.js): unique ids, Greek labels,
  * valid hex colours, defaults, and normalizeLook fallbacks.

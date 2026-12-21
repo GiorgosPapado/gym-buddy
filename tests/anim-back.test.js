@@ -1,3 +1,4 @@
+import './support/el.js';
 // Pins the back-group animations (floor contact, planted IK, tempo) on every avatar, including the cuff
 // exercises with cuffs off and on. Needs the GLB coaches and body assets; run with `npm test`.
 import test from 'node:test';
