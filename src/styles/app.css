@@ -58,7 +58,7 @@ body { overflow-x: clip; }
 .chips::-webkit-scrollbar { display: none; }
 .chip { flex: none; min-height: 44px; padding: 0 16px; border-radius: 99px; background: var(--card); border: 1px solid var(--line); cursor: pointer; transition: all .2s; }
 .chip.on { background: var(--accent); color: var(--accent-ink); border-color: transparent; font-weight: 700; }
-.hscroll { display: flex; gap: 10px; overflow-x: auto; margin: 0 calc(-1 * var(--gut)); padding: 0 var(--gut) 8px; scroll-snap-type: x proximity; scrollbar-width: none; }
+.hscroll { display: flex; gap: 10px; overflow-x: auto; margin: 0 calc(-1 * var(--gut)); padding: 0 var(--gut) 8px; scroll-snap-type: x proximity; scroll-padding-inline: var(--gut); scrollbar-width: none; }
 .routine { flex: none; width: 190px; scroll-snap-align: start; display: grid; gap: 4px; }
 .routine .ri { font-size: 30px; }
 
