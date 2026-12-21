@@ -43,9 +43,25 @@ test('programmeSession only resolves the unlocked next day', () => {
   assert.equal(programmeSession(D, 'p::nope::1', [], now, 0), null);
 });
 
-test('a programme day left early does not count', () => {
-  assert.equal(countsForProgramme(false, { exercises: [{ id: 'glute-bridge', reps: 1 }], durationSec: 25 }), false);
-  assert.equal(countsForProgramme(true, { exercises: [] }), true);
+test('a programme day counts only as a real session, finished or not', () => {
+  assert.equal(countsForProgramme({ exercises: [{ id: 'glute-bridge', reps: 1 }], durationSec: 25 }), false);
+  assert.equal(countsForProgramme({ exercises: [] }), false);
+});
+
+test('the week ring ignores sessions too short to earn gold', () => {
+  const short = { date: now, routineId: 'x', durationSec: 20, exercises: [{ id: 'glute-bridge', reps: 1, workSec: 20 }] };
+  assert.match(todayHtml(ctx({ history: [short] })), /<b>0\/3<\/b>/);
+});
+
+test('a finished programme can be restarted and the repeat starts at day 1', () => {
+  const p = programme();
+  const history = p.days.map((d, i) => ({ date: now - (p.days.length - i) * DAY, programmeId: p.id, day: i + 1 }));
+  const html = programmeHtml({ D, id: p.id, history, programmeState: { id: p.id }, now, tz: 0 }).body;
+  assert.match(html, /data-restart="2"/);
+  assert.equal(programmeSession(D, `p::${p.id}::1`, history, now, 0, 1), null);
+  assert.equal(programmeSession(D, `p::${p.id}::1`, history, now, 0, 2).run, 2);
+  const again = [...history, { date: now, programmeId: p.id, day: 1, run: 2 }];
+  assert.equal(programmeSession(D, `p::${p.id}::2`, again, now + DAY, 0).run, 2);
 });
 
 test('history names follow the active language and fall back to the stored name', () => {

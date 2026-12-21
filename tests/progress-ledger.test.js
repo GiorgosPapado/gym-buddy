@@ -149,3 +149,12 @@ test('nothing earned means no gold, and no tier grants gold', () => {
   assert.ok(FEATURES.every((f) => !/gold|coin|cosmetic/i.test(f)));
   for (const tier of TIERS) assert.equal(tierCan(tier, 'gold'), false);
 });
+
+test('a repeat programme run earns nothing but is not credited later either', async () => {
+  const { fold } = await import('../src/progress/ledger.js');
+  const entry = { date: Date.UTC(2026, 0, 7), routineId: 'x', run: 2, durationSec: 600, exercises: [{ id: 'glute-bridge', reps: 36, workSec: 600, planned: 36 }] };
+  const { state, events } = fold(null, [entry], { tz: 0, goal: 1 });
+  assert.deepEqual(events, []);
+  assert.equal(state.gold.earned, 0);
+  assert.equal(state.lastAt, entry.date);
+});

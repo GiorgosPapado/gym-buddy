@@ -73,7 +73,7 @@ export const getHabit = () => { const h = read(K.habit, {}); return h && typeof 
 export function setHabit(patch) { const h = { ...getHabit(), ...patch }; write(K.habit, h); return h; }
 /** The active programme: { id, startedAt } or null. */
 export const getProgramme = () => { const p = read(K.programme, null); return p && typeof p === 'object' && typeof p.id === 'string' ? p : null; };
-export function setProgramme(p) { if (p == null) { try { localStorage.removeItem(K.programme); } catch {} return null; } const v = { id: p.id, startedAt: p.startedAt ?? Date.now() }; write(K.programme, v); return v; }
+export function setProgramme(p) { if (p == null) { try { localStorage.removeItem(K.programme); } catch {} return null; } const v = { id: p.id, startedAt: p.startedAt ?? Date.now(), ...(p.run > 1 && { run: p.run }) }; write(K.programme, v); return v; }
 
 /** XP per exercise, gold earned and league weeks (see progress/ledger.js). Read-only: it does not credit anything. */
 export const getProgress = () => normalizeState(read(K.progress, null));

@@ -232,7 +232,7 @@ export function summarize(s, meta = {}) {
     })),
     totalReps: s.totalReps,
   };
-  if (typeof meta.programmeId === 'string' && Number.isInteger(meta.day)) { out.programmeId = meta.programmeId; out.day = meta.day; }
+  if (typeof meta.programmeId === 'string' && Number.isInteger(meta.day)) { out.programmeId = meta.programmeId; out.day = meta.day; if (meta.run > 1) out.run = meta.run; }
   if (Number.isFinite(meta.minutes)) out.minutes = meta.minutes;
   return out;
 }

@@ -24,19 +24,19 @@ export const programmeWorkoutHash = (programmeId, day) => `#/workout/p::${progra
  * Resolves a workout parameter `p::<programmeId>::<day>`. Only the next day of a programme, once unlocked, can be run.
  * @returns {{programmeId:string, day:number, routine:object}|null}
  */
-export function programmeSession(D, param, history, now, tz) {
+export function programmeSession(D, param, history, now, tz, run) {
   const [, id, dayText] = param.split('::');
   const programme = programmeById(D, id);
   if (!programme) return null;
-  const st = programmeStatus(programme, history, now, tz);
+  const st = programmeStatus(programme, history, now, tz, run);
   const day = Number(dayText);
   if (!st.unlocked || st.nextDay !== day) return null;
   const routine = routineById(D, programme.days[day - 1]?.routineId);
-  return routine ? { programmeId: id, day, routine } : null;
+  return routine ? { programmeId: id, day, run: st.run, routine } : null;
 }
 
 /** A programme day only counts when the workout was finished, or enough of it was done to count as a session. */
-export const countsForProgramme = (finished, entry) => finished || sessionCounts(entry);
+export const countsForProgramme = (entry) => sessionCounts(entry);
 
 /** The name of a history entry in the active language; the stored name is the fallback. */
 export function historyName(D, entry) {
@@ -54,13 +54,13 @@ function ring(ratio, big) {
 }
 
 function weekCard(history, goal, now, tz, link = true) {
-  const w = weekProgress(history, now, goal, tz);
+  const w = weekProgress(history.filter(sessionCounts), now, goal, tz); // same session rule as gold; repeat runs still count here
   const tag = link ? 'a class="card week" href="#/progress"' : 'div class="card week"';
   return `<${tag}>${ring(w.ratio, `${w.done}/${w.goal}`)}<div><h3>${t('today.week')}</h3><p class="muted">${t('today.goalProgress', { done: w.done, goal: w.goal })}</p>${w.met ? `<p class="met">${t('today.goalMet')}</p>` : ''}</div></${link ? 'a' : 'div'}>`;
 }
 
-export function programmeCard(p, history, now, tz, active = false) {
-  const st = programmeStatus(p, history, now, tz);
+export function programmeCard(p, history, now, tz, active = false, run) {
+  const st = programmeStatus(p, history, now, tz, run);
   const total = p.days.length;
   const meta = active ? t('programme.progress', { done: st.doneDays.length, total }) : t('programme.meta', { weeks: p.weeks, days: p.daysPerWeek });
   return `<a class="card prg" href="#/programme/${esc(p.id)}"><span class="ri" aria-hidden="true">${p.icon}</span><div><h3>${esc(p.name)}</h3><p class="muted">${esc(meta)}</p>${active ? `<progress max="${total}" value="${st.doneDays.length}"></progress>` : ''}</div></a>`;
@@ -68,7 +68,8 @@ export function programmeCard(p, history, now, tz, active = false) {
 
 export function todayHtml({ D, history, habit, programmeState, now, tz }) {
   const programme = programmeState ? programmeById(D, programmeState.id) : null;
-  const s = suggestToday({ routines: routinesOf(D), history, programme, now, tz });
+  const run = programmeState?.run;
+  const s = suggestToday({ routines: routinesOf(D), history, programme, run, now, tz });
   const main = s.primary && routineById(D, s.primary.routineId);
   const hour = new Date(now).getHours();
   const greet = t(hour < 12 ? 'greet.morning' : hour < 20 ? 'greet.afternoon' : 'greet.evening');
@@ -82,13 +83,13 @@ export function todayHtml({ D, history, habit, programmeState, now, tz }) {
   }
   // The suggested quick session leads the list.
   const quick = quickRoutines(routinesOf(D)).filter((r) => r.quick).sort((a, b) => (b.id === s.quick) - (a.id === s.quick));
-  const finished = programme && programmeStatus(programme, history, now, tz).finished;
+  const finished = programme && programmeStatus(programme, history, now, tz, run).finished;
   return `<header class="hd"><div><p class="muted">${greet}!</p><h1>${t('today.title')}</h1></div>${streak ? `<span class="pill streak" title="${t('today.streak')}" aria-label="${t('today.streak')}: ${streak}">🔥 ${streak}</span>` : ''}</header>
     ${s.waitingDay ? `<p class="hint">${t('programme.tomorrow', { day: s.waitingDay })}</p>` : ''}${finished ? `<p class="hint">${t('programme.finished')}</p>` : ''}
     ${hero}
     ${weekCard(history, habit.weeklyGoal, now, tz)}
     ${quick.length ? `<h2 class="sec">${t('today.quick')}</h2><div class="hscroll">${quick.map(routineCard).join('')}</div>` : ''}
-    ${programme ? `<h2 class="sec">${t('programme.mine')}</h2>${programmeCard(programme, history, now, tz, true)}`
+    ${programme ? `<h2 class="sec">${t('programme.mine')}</h2>${programmeCard(programme, history, now, tz, true, run)}`
     : programmesOf(D).length ? `<h2 class="sec">${t('programme.title')}</h2><a class="card" href="#/library"><h3>${t('programme.browse')}</h3><p class="muted">${t('programme.browseText')}</p></a>` : ''}`;
 }
 
@@ -114,14 +115,15 @@ export function progressHtml({ D, history, habit, progress, now, tz }) {
 export function programmeHtml({ D, id, history, programmeState, now, tz }) {
   const p = programmeById(D, id);
   if (!p) return null;
-  const st = programmeStatus(p, history, now, tz);
+  const st = programmeStatus(p, history, now, tz, programmeState?.id === p.id ? programmeState.run : 1);
   const active = programmeState?.id === p.id;
   const total = p.days.length;
   let action;
-  if (st.finished) action = `<p class="hint">${t('programme.finished')}</p>`;
+  if (st.finished) action = `<p class="hint">${t('programme.finished')}</p><button type="button" class="btn primary big" data-restart="${st.run + 1}">${t('programme.restart')}</button><p class="muted">${t('programme.repeatHint')}</p>`;
   else if (!active) action = `<button type="button" class="btn primary big" data-enrol="${esc(p.id)}">${t('programme.start')}</button>`;
   else if (st.unlocked) action = `<a class="btn primary big" href="${programmeWorkoutHash(p.id, st.nextDay)}">${t('programme.startDay', { day: st.nextDay })}</a>`;
   else action = `<p class="hint">${t('programme.tomorrow', { day: st.nextDay })}</p>`;
+  if (!st.finished && st.run > 1) action += `<p class="muted">${t('programme.repeatHint')}</p>`;
   const perWeek = p.daysPerWeek || 3;
   const weeks = [];
   for (let w = 0; w * perWeek < total; w++) {

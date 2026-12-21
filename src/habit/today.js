@@ -1,6 +1,7 @@
 // What to suggest on the Today screen, and programme day unlocking. Pure: routines, history, programme state and clock are passed in.
 // Programme shape (from src/data/programmes.js): { id, days: [{ routineId }] }, day numbers are 1-based.
-// Programme state (store gb:programme): { id, startedAt }. History entries of a programme session carry `programmeId` and `day`.
+// Programme state (store gb:programme): { id, startedAt, run? }. History entries of a programme session carry `programmeId`
+// and `day`, plus `run` (2, 3, ...) when a finished programme is being repeated.
 import { pickToday } from '../ui/workout-engine.js';
 import { dayNumber } from './dates.js';
 
@@ -11,14 +12,17 @@ export const quickRoutines = (routines) => (routines || []).filter((r) => !r.war
 
 /**
  * Programme progress from history.
- * @returns {{doneDays:number[], nextDay:number|null, unlocked:boolean, finished:boolean, lastDoneDay:number|null}}
+ * Only the latest run counts: the highest of `run` (from the programme state) and the runs found in history.
+ * @returns {{doneDays:number[], nextDay:number|null, unlocked:boolean, finished:boolean, lastDoneDay:number|null, run:number}}
  * Day N+1 unlocks only after day N is done and on a later calendar day than the one it was done on.
  */
-export function programmeStatus(programme, history, now, tz) {
+export function programmeStatus(programme, history, now, tz, run = 1) {
+  const mine = (history || []).filter((h) => h?.programmeId === programme?.id);
+  const latest = mine.reduce((n, h) => Math.max(n, h.run || 1), run || 1);
   const total = programme?.days?.length || 0;
   const doneAt = new Map(); // day -> latest local day number it was done
-  for (const h of history || []) {
-    if (h?.programmeId !== programme?.id || !Number.isInteger(h.day) || !Number.isFinite(h.date)) continue;
+  for (const h of mine.filter((x) => (x.run || 1) === latest)) {
+    if (!Number.isInteger(h.day) || !Number.isFinite(h.date)) continue;
     const dn = dayNumber(h.date, tz);
     if (!doneAt.has(h.day) || doneAt.get(h.day) < dn) doneAt.set(h.day, dn);
   }
@@ -26,9 +30,9 @@ export function programmeStatus(programme, history, now, tz) {
   let k = 0;
   while (doneAt.has(k + 1)) k++;
   const doneDays = Array.from({ length: k }, (_, i) => i + 1);
-  if (k >= total) return { doneDays, nextDay: null, unlocked: false, finished: total > 0, lastDoneDay: k || null };
+  if (k >= total) return { doneDays, nextDay: null, unlocked: false, finished: total > 0, lastDoneDay: k || null, run: latest };
   const unlocked = k === 0 || dayNumber(now, tz) > doneAt.get(k);
-  return { doneDays, nextDay: k + 1, unlocked, finished: false, lastDoneDay: k || null };
+  return { doneDays, nextDay: k + 1, unlocked, finished: false, lastDoneDay: k || null, run: latest };
 }
 
 /**
@@ -38,12 +42,12 @@ export function programmeStatus(programme, history, now, tz) {
  * quick: a routine id (never the primary one), rotating by `dayIndex`, or null.
  * `waitingDay` is set when the next programme day exists but unlocks tomorrow.
  */
-export function suggestToday({ routines, history, programme = null, now, tz }) {
+export function suggestToday({ routines, history, programme = null, run = 1, now, tz }) {
   const dayIdx = dayNumber(now, tz);
   let primary = null;
   let waitingDay = null;
   if (programme) {
-    const st = programmeStatus(programme, history, now, tz);
+    const st = programmeStatus(programme, history, now, tz, run);
     if (st.nextDay && st.unlocked) {
       const routineId = programme.days[st.nextDay - 1]?.routineId;
       if (routineId) primary = { kind: 'programme', programmeId: programme.id, day: st.nextDay, routineId };
