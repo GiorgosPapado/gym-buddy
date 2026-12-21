@@ -16,14 +16,14 @@ const GREEK = /[Ͱ-Ͽἀ-῿]/;
 
 test('catalogue sizes and unique ids', () => {
   assert.equal(HAIR_STYLES.length, 5);
-  assert.equal(HAIR_COLORS.length, 6);
-  assert.equal(OUTFITS.length, 2);
-  assert.equal(OUTFIT_COLORS.length, 6);
+  assert.equal(HAIR_COLORS.length, 10);
+  assert.equal(OUTFITS.length, 5);
+  assert.equal(OUTFIT_COLORS.length, 12);
   for (const list of [HAIR_STYLES, HAIR_COLORS, OUTFITS, OUTFIT_COLORS]) {
     assert.equal(new Set(list.map((x) => x.id)).size, list.length);
   }
   assert.deepEqual(HAIR_STYLES.map((s) => s.id), ['none', 'buzz', 'short', 'bob', 'topknot']);
-  assert.deepEqual(OUTFITS.map((s) => s.id), ['tank-shorts', 'tee-leggings']);
+  assert.deepEqual(OUTFITS.map((s) => s.id), ['tank-shorts', 'tee-leggings', 'longsleeve-joggers', 'tank-bike-shorts', 'tee-joggers']);
 });
 
 test('every entry has a Greek label and valid hex colours', () => {
@@ -61,8 +61,9 @@ test('normalizeLook keeps valid parts and fixes only invalid ones', () => {
   assert.deepEqual(l, {
     hair: { style: 'bob', color: '#abcdef' },
     outfit: { style: 'tee-leggings', top: DEFAULT_LOOK.outfit.top, bottom: '#112233' },
+    acc: { head: 'none', wrists: 'none' },
   });
-  assert.deepEqual(Object.keys(l), ['hair', 'outfit']);
+  assert.deepEqual(Object.keys(l), ['hair', 'outfit', 'acc']);
 });
 
 test('normalizeLook returns a fresh, mutable object and is idempotent', () => {

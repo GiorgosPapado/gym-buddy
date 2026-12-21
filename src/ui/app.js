@@ -356,7 +356,7 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
     function finish() {
       if (saved) return; saved = true;
       const sum = summarize(st);
-      if (st.elapsed > 1) store.addHistory({ routineId: param, name: title, ...sum });
+      if (st.elapsed > 1) { store.addHistory({ routineId: param, name: title, ...sum }); store.syncProgress(); }
     }
     function dispatch(e) {
       const wasPaused = st.paused;
@@ -466,7 +466,7 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
       if (!noticeOpen && viewer && viewer.status === 'loading') loadWait += dt;
       // Hold the countdown until the intro is spoken, the coach is there and the safety notice is closed.
       if (st.status === 'countdown' && (noticeOpen || voice.isGuarding() || coach() === 'loading')) return draw();
-      dispatch({ type: 'tick', dt });
+      dispatch({ type: 'tick', dt, rate: settings.speed });
       // Without a coach there are no animation cycles: count reps at the exercise tempo instead.
       if (coach() === 'failed' && st.status === 'active' && !st.paused && item().kind === 'reps') {
         const t = item().exercise.tempo || {};

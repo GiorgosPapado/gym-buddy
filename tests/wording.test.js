@@ -44,6 +44,8 @@ const BANNED_BY_LOCALE = {
   es: [/rehabilita/i, /tratamiento|tratar\b/i, /\bcura(r|ción|rse)?\b|\bsanar\b/i, /\bpacientes?\b/i, /\bLCA\b/, /diagnóstic/i, /terapia|terapéutic/i],
   de: [/rehabilit/i, /behandl/i, /\bheil(en|ung|t)\b/i, /\bpatient/i, /\bVKB\b/, /diagnos/i, /therapie|therapeut/i],
   el: [/αποκατάσταση|αποκατάστασης/i, /(?<!φυσικο)θεραπεία|(?<!φυσικο)θεραπείας|(?<!φυσικο)θεραπευτικ/i, /ασθενή?ς|ασθενείς/i, /διάγνωση|διάγνωσης/i, /\bACL\b/, /rehab/i],
+  // Serbian (Latin). "fizioterapeut" stays allowed (clearance caution), so the therapy stems skip the "fizio" prefix.
+  sr: [/rehab/i, /tretman/i, /(?<!\p{L})(iz|za|po)?leč(i|e|en)/iu, /isceli|zaceli/i, /pacijent/i, /dijagno/i, /(?<!fizio)(terapij|terapeut)/i, /\bACL\b|\bPUL\b/],
 };
 
 test('wording: locale files contain no banned term of their language', () => {
@@ -61,7 +63,7 @@ test('wording: locale files contain no banned term of their language', () => {
 });
 
 test('wording: the banned-term lists actually match their own examples', () => {
-  const samples = { en: 'rehab programme', es: 'tratamiento del dolor', de: 'Behandlung der Schulter', el: 'θεραπεία του πόνου' };
+  const samples = { en: 'rehab programme', es: 'tratamiento del dolor', de: 'Behandlung der Schulter', el: 'θεραπεία του πόνου', sr: 'lečenje bola u ramenu' };
   for (const [id, text] of Object.entries(samples)) assert.ok(BANNED_BY_LOCALE[id].some((re) => re.test(text)), id);
   assert.ok(!BANNED_BY_LOCALE.el.some((re) => re.test('ρώτα τον φυσικοθεραπευτή σου')), 'physiotherapist caution stays allowed');
 });

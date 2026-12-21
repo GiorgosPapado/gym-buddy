@@ -49,5 +49,31 @@ export default {
       name: 'Morning Mobility',
       goal: 'A gentle wake-up for your joints, from neck to toes.',
     },
+    'quick-knees': {
+      name: 'Quick Knees',
+      goal: 'A short session for the hips, thighs and calves that support the knees. You need a chair and, if you like, a mat.',
+    },
+    'quick-back': {
+      name: 'Quick Back',
+      goal: 'A short, easy session of back mobility and control.',
+    },
+    'quick-core': {
+      name: 'Quick Core',
+      goal: 'A short session for the abdominals and core stability.',
+    },
+    'quick-shoulders': {
+      name: 'Quick Shoulders',
+      goal: 'A short session of shoulder mobility and light strength, with no equipment.',
+    },
+  },
+  programmes: {
+    foundations: {
+      name: '4-Week Foundations',
+      goal: 'Three sessions a week for knees, lower back and core at an easy pace. You need a chair and a mat; cuff weights are optional and stay off unless you turn them on.',
+    },
+    'stronger-base': {
+      name: '4-Week Stronger Base',
+      goal: 'Three strength sessions a week for knees, back and core, for people who already train. You need dumbbells, a resistance band and a step.',
+    },
   },
 };

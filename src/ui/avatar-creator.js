@@ -5,6 +5,7 @@
 import { t } from '../i18n/index.js';
 import { loadBodyModule } from '../body-modules.js';
 import { HAIR_STYLES, HAIR_COLORS, OUTFITS, OUTFIT_COLORS, normalizeLook } from '../body/preset-catalog.js';
+import { owned, itemId } from '../cosmetics/catalogue.js';
 
 export const REBUILD_MS = 80;
 /** Group titles by group id, read from the active language. */
@@ -57,7 +58,7 @@ export function makeDraft(saved, mod) {
   return { params, skin, ...normalizeLook(saved) };
 }
 /** Record version written by the creator; tests/avatar-creator.test.js pins it equal to SELF_AVATAR_VERSION of src/store.js. */
-export const CREATOR_SELF_VERSION = 2;
+export const CREATOR_SELF_VERSION = 3;
 /** The object stored in IndexedDB / sent to the viewer. */
 export function toSelfObject(draft, mod) {
   return { v: CREATOR_SELF_VERSION, params: mod.clampParams({ ...draft.params }), skin: draft.skin, ...normalizeLook(draft) };
@@ -151,8 +152,11 @@ export function mountCreator(view, ctx) {
       <label class="set col"><span>${esc(p.label)}: <b data-val="${esc(p.id)}">${formatParam(p, draft.params[p.id])}</b></span>
       <input type="range" data-pid="${esc(p.id)}" min="${p.min}" max="${p.max}" step="${p.step}" value="${draft.params[p.id]}" aria-label="${esc(p.label)}"></label>`).join('')}</section>`).join('');
   const chips = (list, attr, cur, label) => `<div class="chips" role="radiogroup" aria-label="${esc(label)}">${list.map((x) => `<button type="button" role="radio" class="chip" ${attr}="${x.id}" aria-checked="${x.id === cur}">${esc(x.label)}</button>`).join('')}</div>`;
-  const hairSw = HAIR_COLORS.map((c) => `<button type="button" role="radio" class="swatch" data-hair-color="${c.color}" style="--sw:${c.color}" title="${esc(c.label)}" aria-label="${esc(c.label)}" aria-checked="${c.color === draft.hair.color}"></button>`).join('');
-  const outfitSw = OUTFIT_COLORS.map((c) => `<button type="button" role="radio" class="swatch pair" data-outfit-pair="${c.id}" style="--sw:linear-gradient(135deg,${c.top} 50%,${c.bottom} 50%)" title="${esc(c.label)}" aria-label="${esc(c.label)}" aria-checked="${c.top === draft.outfit.top && c.bottom === draft.outfit.bottom}"></button>`).join('');
+  // Priced and milestone looks stay hidden until the wardrobe screen can sell them.
+  const mine = owned();
+  const free = (slot, list) => list.filter((x) => mine.has(itemId(slot, x.id)));
+  const hairSw = free('hairColor', HAIR_COLORS).map((c) => `<button type="button" role="radio" class="swatch" data-hair-color="${c.color}" style="--sw:${c.color}" title="${esc(c.label)}" aria-label="${esc(c.label)}" aria-checked="${c.color === draft.hair.color}"></button>`).join('');
+  const outfitSw = free('outfitColor', OUTFIT_COLORS).map((c) => `<button type="button" role="radio" class="swatch pair" data-outfit-pair="${c.id}" style="--sw:linear-gradient(135deg,${c.top} 50%,${c.bottom} 50%)" title="${esc(c.label)}" aria-label="${esc(c.label)}" aria-checked="${c.top === draft.outfit.top && c.bottom === draft.outfit.bottom}"></button>`).join('');
   const swatches = SKIN_TONES.map((t) => `<button type="button" role="radio" class="swatch" data-skin="${t.color}" style="--sw:${t.color}" title="${esc(t.label)}" aria-label="${esc(t.label)}" aria-checked="${t.color === draft.skin}"></button>`).join('');
 
   view.innerHTML = `<div class="ex-layout cr">
@@ -166,9 +170,9 @@ export function mountCreator(view, ctx) {
         <button type="button" class="btn" data-measure>${MSG.measure}</button><p class="muted" data-measure-msg role="status"></p></section>
       ${sliders}
       <section class="blk"><h2>${MSG.skin}</h2><div class="swatches" role="radiogroup" aria-label="${MSG.skin}">${swatches}</div></section>
-      <section class="blk"><h2>${MSG.hair}</h2>${chips(HAIR_STYLES, 'data-hair-style', draft.hair.style, MSG.hairStyle)}
+      <section class="blk"><h2>${MSG.hair}</h2>${chips(free('hairStyle', HAIR_STYLES), 'data-hair-style', draft.hair.style, MSG.hairStyle)}
         <div class="swatches" role="radiogroup" aria-label="${MSG.hairColor}">${hairSw}</div></section>
-      <section class="blk"><h2>${MSG.outfit}</h2>${chips(OUTFITS, 'data-outfit-style', draft.outfit.style, MSG.outfitStyle)}
+      <section class="blk"><h2>${MSG.outfit}</h2>${chips(free('outfit', OUTFITS), 'data-outfit-style', draft.outfit.style, MSG.outfitStyle)}
         <div class="swatches" role="radiogroup" aria-label="${MSG.outfitColor}">${outfitSw}</div></section>
       <div class="cr-actions"><button class="btn primary" data-save>${MSG.save}</button><button class="btn" data-reset>${MSG.reset}</button><button class="btn" data-cancel>${MSG.cancel}</button></div>
     </div></div>`;

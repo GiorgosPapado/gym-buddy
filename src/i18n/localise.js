@@ -66,6 +66,14 @@ export function localiseRoutine(def, locale = getLocale()) {
   }));
 }
 
+export function localiseProgramme(def, locale = getLocale()) {
+  return cached('programme', locale, def.id, () => ({
+    ...def,
+    name: first(locale, `routines.programmes.${def.id}.name`, (b) => b.routines?.programmes?.[def.id]?.name) ?? def.id,
+    goal: first(locale, `routines.programmes.${def.id}.goal`, (b) => b.routines?.programmes?.[def.id]?.goal) ?? '',
+  }));
+}
+
 /**
  * Exercise = structure + text. The safety text is composed here: the exercise's own line, then the cuff lines
  * for cuff exercises (general line, ankle line for ankle cuffs, heavy line for `cuffNote: 'heavy'`).

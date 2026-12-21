@@ -32,11 +32,11 @@ function installFakes() {
 const data = installFakes();
 const store = await import('../src/store.js');
 
-test('putSelfAvatar / getSelfAvatar round trip under key selfAvatar with v:2 and the default look', async () => {
+test('putSelfAvatar / getSelfAvatar round trip under key selfAvatar with v:3 and the default look', async () => {
   assert.equal(await store.getSelfAvatar(), null);
   const key = await store.putSelfAvatar({ params: { height: 0.4 }, skin: '#d9a47a' });
   assert.equal(key, 'selfAvatar');
-  assert.deepEqual(data.get('selfAvatar'), { v: 2, params: { height: 0.4 }, skin: '#d9a47a', hair: { ...DEFAULT_LOOK.hair }, outfit: { ...DEFAULT_LOOK.outfit } });
+  assert.deepEqual(data.get('selfAvatar'), { v: 3, params: { height: 0.4 }, skin: '#d9a47a', hair: { ...DEFAULT_LOOK.hair }, outfit: { ...DEFAULT_LOOK.outfit }, acc: { ...DEFAULT_LOOK.acc } });
   assert.deepEqual(await store.getSelfAvatar(), data.get('selfAvatar'));
 });
 
@@ -49,13 +49,13 @@ test('getSelfAvatar ignores malformed values', async () => {
 
 test('v1 record (hair/outfit null) migrates to v2 with the default look on read', async () => {
   data.set('selfAvatar', { v: 1, params: { height: 0.2 }, skin: '#8d5a3b', hair: null, outfit: null });
-  assert.deepEqual(await store.getSelfAvatar(), { v: 2, params: { height: 0.2 }, skin: '#8d5a3b', hair: { ...DEFAULT_LOOK.hair }, outfit: { ...DEFAULT_LOOK.outfit } });
+  assert.deepEqual(await store.getSelfAvatar(), { v: 3, params: { height: 0.2 }, skin: '#8d5a3b', hair: { ...DEFAULT_LOOK.hair }, outfit: { ...DEFAULT_LOOK.outfit }, acc: { ...DEFAULT_LOOK.acc } });
 });
 
 test('a chosen look round-trips; garbage ids/colours fall back to defaults', async () => {
   const look = { hair: { style: 'bob', color: '#c9a45c' }, outfit: { style: 'tee-leggings', top: '#b23a3a', bottom: '#15161a' } };
   await store.putSelfAvatar({ params: {}, skin: '#fff', ...look });
-  assert.deepEqual(data.get('selfAvatar'), { v: 2, params: {}, skin: '#fff', ...look });
+  assert.deepEqual(data.get('selfAvatar'), { v: 3, params: {}, skin: '#fff', ...look, acc: { ...DEFAULT_LOOK.acc } });
   assert.deepEqual(await store.getSelfAvatar(), data.get('selfAvatar'));
   data.set('selfAvatar', { v: 2, params: {}, skin: '#fff', hair: { style: 'afro', color: 'nope' }, outfit: 7 });
   const g = await store.getSelfAvatar();

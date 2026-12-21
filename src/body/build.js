@@ -8,7 +8,7 @@ import * as THREE from 'three';
 import { clampParams } from './params.js';
 import { morphPositions } from './morph.js';
 import { getRenderSkin } from './assets.js';
-import { buildGarments, buildHair, markShared } from './presets.js';
+import { buildAccessories, buildGarments, buildHair, markShared } from './presets.js';
 import { normalizeLook } from './preset-catalog.js';
 
 export const DEFAULT_SKIN = 0xd9a98a;
@@ -242,6 +242,8 @@ export function buildBody(assets, params, opts = {}) {
   // hair: rigid mesh under the Head bone (not a SkinnedMesh, so it never counts for ground contact)
   const hairMesh = look ? buildHair(assets, pos, nrm, look.hair, W.Head) : null;
   if (hairMesh) byName.Head.add(hairMesh);
+  // accessories: rigid meshes too; the wrist cuffs hide the sweatbands while worn (src/scene/cuffs.js)
+  if (look) for (const { bone, mesh: acc } of buildAccessories(assets, pos, nrm, look, W)) byName[bone].add(acc);
 
   model.updateMatrixWorld(true);
   model.userData.self = { params: p, height };

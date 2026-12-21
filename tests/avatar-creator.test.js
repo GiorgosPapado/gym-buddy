@@ -32,13 +32,13 @@ test('formatParam uses the step precision; groupParams keeps order and groups', 
 });
 
 test('makeDraft starts from defaults or the clamped saved avatar; toSelfObject has the stored shape', () => {
-  assert.deepEqual(makeDraft(null, mod), { params: mod.defaultParams(), skin: DEFAULT_SKIN, hair: { ...DEFAULT_LOOK.hair }, outfit: { ...DEFAULT_LOOK.outfit } });
+  assert.deepEqual(makeDraft(null, mod), { params: mod.defaultParams(), skin: DEFAULT_SKIN, hair: { ...DEFAULT_LOOK.hair }, outfit: { ...DEFAULT_LOOK.outfit }, acc: { ...DEFAULT_LOOK.acc } });
   const d = makeDraft({ params: { height: 7, legs: -1 }, skin: SKIN_TONES[4].color }, mod);
   assert.equal(d.params.height, 1); assert.equal(d.params.legs, -1); assert.equal(d.params.weight, 0.5);
   assert.equal(d.skin, SKIN_TONES[4].color);
   const o = toSelfObject({ params: { height: 99 }, skin: '#abcdef' }, mod);
-  assert.deepEqual(Object.keys(o).sort(), ['hair', 'outfit', 'params', 'skin', 'v']);
-  assert.equal(o.v, 2); assert.deepEqual(o.hair, DEFAULT_LOOK.hair); assert.deepEqual(o.outfit, DEFAULT_LOOK.outfit); assert.equal(o.params.height, 1);
+  assert.deepEqual(Object.keys(o).sort(), ['acc', 'hair', 'outfit', 'params', 'skin', 'v']);
+  assert.equal(o.v, 3); assert.deepEqual(o.hair, DEFAULT_LOOK.hair); assert.deepEqual(o.outfit, DEFAULT_LOOK.outfit); assert.equal(o.params.height, 1);
 });
 
 test('makeDraft / toSelfObject carry the look and sanitise bad values', () => {
