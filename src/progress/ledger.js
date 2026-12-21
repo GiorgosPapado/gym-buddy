@@ -35,6 +35,7 @@ function pay(state, events, reason, amount) {
 }
 
 function credit(state, events, entry, { tz, goal }) {
+  if (entry.run > 1) return; // repeating a finished programme earns no XP or gold
   const dayKey = dayNumber(entry.date, tz);
   // Only a LATER day resets the caps, so a time-zone change backwards cannot open them again.
   if (!state.day || dayKey > state.day.key) state.day = { key: dayKey, sessions: 0, perEx: {} };

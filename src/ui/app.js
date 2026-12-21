@@ -173,7 +173,7 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
       <h2 class="sec">${t('home.areas')}</h2><div class="areas">${D.AREAS.map((a) => `<a class="area" href="#/area/${a.id}"><span class="ai" aria-hidden="true">${a.icon}</span><span>${esc(a.label)}</span></a>`).join('')}</div>
       <h2 class="sec">${t('home.routines')}</h2><div class="hscroll">${D.ROUTINES.map(S.routineCard).join('') || `<p class="empty">${t('routines.none')}</p>`}</div>
       ${quick.length ? `<h2 class="sec">${t('today.quick')}</h2><div class="hscroll">${quick.map(S.routineCard).join('')}</div>` : ''}
-      ${programmes.length ? `<h2 class="sec">${t('programme.title')}</h2><div class="list">${programmes.map((p) => S.programmeCard(p, history, Date.now(), undefined, store.getProgramme()?.id === p.id)).join('')}</div>` : ''}</div>`;
+      ${programmes.length ? `<h2 class="sec">${t('programme.title')}</h2><div class="list">${programmes.map((p) => S.programmeCard(p, history, Date.now(), undefined, store.getProgramme()?.id === p.id, store.getProgramme()?.id === p.id ? store.getProgramme().run : 1)).join('')}</div>` : ''}</div>`;
     const results = $(view, '#results'), main = $(view, '#main');
     const runSearch = () => {
       const q = $(view, '#q').value.trim();
@@ -190,6 +190,8 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
     if (!page) return notFound();
     view.innerHTML = `<header class="hd">${back()}<h1>${esc(page.title)}</h1></header>${page.body}`;
     bindBack(view);
+    const restart = $(view, '[data-restart]');
+    if (restart) restart.addEventListener('click', () => { store.setProgramme({ id, run: +restart.dataset.restart }); programmeScreen(id); });
     const enrol = $(view, '[data-enrol]');
     if (enrol) enrol.addEventListener('click', () => { store.setProgramme({ id }); programmeScreen(id); });
     const leaveBtn = $(view, '[data-leave]');
@@ -302,7 +304,7 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
     let routine = null, session = null; // session: the programme day being run
     if (param.startsWith('ex::')) { const ex = D.byId(param.slice(4)); if (!ex) return notFound(); plan = [resolveItem(ex)]; title = ex.name; }
     else {
-      if (param.startsWith('p::')) { session = S.programmeSession(D, param, store.getHistory(), Date.now()); }
+      if (param.startsWith('p::')) { const state = store.getProgramme(); session = S.programmeSession(D, param, store.getHistory(), Date.now(), undefined, state?.id === param.split('::')[1] ? state.run : 1); }
       // Back onto a finished programme day: show the programme instead of "not found".
       if (param.startsWith('p::') && !session) return location.replace(`#/programme/${encodeURIComponent(param.split('::')[1])}`);
       const r = session ? session.routine : S.routinesOf(D).find((x) => x.id === param);
@@ -369,7 +371,9 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
       if (saved) return; saved = true;
       let sum = summarize(st, { minutes: routine?.minutes });
       const routineId = routine ? routine.id : param;
-      if (session && S.countsForProgramme(st.status === 'done', { ...sum, routineId })) sum = summarize(st, { minutes: routine.minutes, programmeId: session.programmeId, day: session.day });
+      if (session && S.countsForProgramme({ ...sum, routineId })) sum = summarize(st, { minutes: routine.minutes, programmeId: session.programmeId, day: session.day, run: session.run });
+      // Marked even when too short to count as a programme day: a repeat never earns.
+      if (session?.run > 1) sum = { ...sum, run: session.run };
       if (st.elapsed > 1) { store.addHistory({ routineId, name: title, ...sum }); store.syncProgress(); }
     }
     function dispatch(e) {
@@ -411,7 +415,7 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
       if (st.status === 'done') {
         const s = summarize(st);
         sideEl.textContent = '';
-        main.innerHTML = `<div class="finish"><div class="trophy" aria-hidden="true">🏆</div><h1>${t('workout.great')}</h1><p class="muted">${t('workout.done')}</p>
+        main.innerHTML = `<div class="finish"><div class="trophy" aria-hidden="true">🏆</div><h1>${t('workout.great')}</h1><p class="muted">${t('workout.done')}</p>${session?.run > 1 && S.countsForProgramme({ ...s, routineId: routine.id }) ? `<p class="hint">${t('programme.repeatHint')}</p>` : ''}${routine && !S.countsForProgramme({ ...s, routineId: routine.id }) ? `<p class="hint">${t('workout.notCounted')}</p>` : ''}
           <div class="stats"><div><b>${fmtTime(s.durationSec)}</b><span>${t('workout.duration')}</span></div><div><b>${s.exercises.length}</b><span>${t('workout.exercises')}</span></div><div><b>${s.totalReps}</b><span>${t('workout.reps')}</span></div></div>
           <a class="btn primary big" href="#/">${t('workout.end')}</a><a class="btn" href="#/progress">${t('workout.history')}</a></div>`;
         return;
