@@ -44,8 +44,9 @@ test('site: no third-party requests, cookies or trackers', () => {
 
 test('site: legal pages are current with docs/legal-drafts (run node scripts/build-site.mjs)', () => {
   for (const [md, page] of [['PRIVACY.md', 'privacy'], ['TERMS.md', 'terms']]) {
-    const body = markdown(readFileSync(join(root, 'docs', 'legal-drafts', md), 'utf8'));
-    assert.ok(readFileSync(join(site, page, 'index.html'), 'utf8').includes(body), `${page} is stale`);
+    const lf = (p) => readFileSync(p, 'utf8').replace(/\r\n/g, '\n'); // Git may check files out with CRLF
+    const body = markdown(lf(join(root, 'docs', 'legal-drafts', md)));
+    assert.ok(lf(join(site, page, 'index.html')).includes(body), `${page} is stale`);
   }
 });
 

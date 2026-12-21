@@ -4,7 +4,8 @@ import * as voice from '../coach/voice.js';
 import * as T from '../coach/voice-text.js';
 import * as CU from './cuffs-ui.js';
 import { nativeBackAction, returnDelta, initNativeBack } from './nav.js';
-import { buildPlan, coachState, introPartsWithCuffs, pickToday, resolveItem, initState, reduce, summarize } from './workout-engine.js';
+import { buildPlan, coachState, introPartsWithCuffs, resolveItem, initState, reduce, summarize } from './workout-engine.js';
+import * as S from './screens.js';
 import * as safetyText from '../data/safety.js';
 import { t, setLocale, getLocale, fmtDate, isBeta } from '../i18n/index.js';
 import { LOCALES } from '../i18n/locales.js';
@@ -20,7 +21,6 @@ const USER_SKIPS = ['skip', 'skipExercise', 'prev'];
 const langName = () => (LOCALES.find((l) => l.id === getLocale()) || {}).native || '';
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtTime = (sec) => { sec = Math.max(0, Math.round(sec)); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; };
-const DATE_OPTS = { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
 const $ = (el, sel) => el.querySelector(sel);
 const $$ = (el, sel) => [...el.querySelectorAll(sel)];
 
@@ -80,7 +80,7 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
   const unlockOnce = () => { voice.unlock(); };
   rootEl.addEventListener('pointerdown', unlockOnce, { once: true });
 
-  const TABS = [['#/', 'home', '🏠'], ['#/routines', 'routines', '📋'], ['#/history', 'history', '📈'], ['#/settings', 'settings', '⚙️']];
+  const TABS = [['#/', 'today', '🏠'], ['#/library', 'library', '📋'], ['#/progress', 'progress', '📈'], ['#/settings', 'settings', '⚙️']];
   /** Text outside the screens (tab bar, aria labels): redrawn when the language changes. */
   function renderChrome() {
     tabs.setAttribute('aria-label', t('tabs.aria'));
@@ -130,7 +130,7 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
     return `${p.sets} × ${p.holdSec ?? p.durationSec}${t('common.secShort')}${side}`;
   };
   const eqIcons = (ex) => (ex.equipment || []).map((id) => { const e = D.EQUIPMENT.find((x) => x.id === id); return e ? `<span title="${esc(e.label)}">${e.icon}</span>` : ''; }).join('');
-  const back = (fallback = '#/') => `<button class="icon-btn back" data-back="${fallback}" aria-label="${t('common.back')}">‹</button>`;
+  const back = (fallback = '#/library') => `<button class="icon-btn back" data-back="${fallback}" aria-label="${t('common.back')}">‹</button>`;
   function bindBack(root) { $$(root, '[data-back]').forEach((b) => b.addEventListener('click', () => { if (history.length > 1) history.back(); else location.hash = b.dataset.back; })); }
 
   const cuffBadge = (ex) => { const tag = CU.cuffTag(ex); return `<div class="cuff-badges"><span class="pill cuff-pill" title="${esc(CU.cuffLoadText(ex))}">${t('cuffs.badge')}</span>${tag ? `<span class="pill cuff-tag ${tag.kind}" title="${esc(tag.title)}">${tag.text}</span>` : ''}</div>`; };
@@ -160,23 +160,23 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
   function loadExercise(ex, cuffsOn = false) { if (!viewer) return; if (cuffsOn && CU.hasCuffs(ex)) viewer.showExercise(ex, CU.cuffsViewerOpts(ex, true)); else viewer.showExercise(ex); viewer.setSpeed(settings.speed); applyMedia(ex); }
 
   // ---------- screens ----------
-  function home() {
-    const day = Math.floor(Date.now() / 864e5);
-    const today = pickToday(D.ROUTINES, store.getHistory(), day);
-    const h = new Date().getHours();
-    const greet = t(h < 12 ? 'greet.morning' : h < 20 ? 'greet.afternoon' : 'greet.evening');
-    const streak = store.weeklyStreak();
-    view.innerHTML = `<header class="hd"><div><p class="muted">${greet}!</p><h1>${t('home.title')}</h1></div>${streak ? `<span class="pill streak" title="${t('home.streakTitle')}">🔥 ${streak}</span>` : ''}</header>
+  const habitContext = () => ({ D, history: store.getHistory(), habit: store.getHabit(), programmeState: store.getProgramme(), now: Date.now() });
+  function today() { view.innerHTML = S.todayHtml(habitContext()); }
+  function library() {
+    const history = store.getHistory();
+    const programmes = S.programmesOf(D);
+    const quick = S.routinesOf(D).filter((r) => r.quick);
+    view.innerHTML = `<header class="hd"><h1>${t('tabs.library')}</h1></header>
       <input class="search" type="search" id="q" placeholder="${t('home.searchPlaceholder')}" aria-label="${t('home.searchAria')}" autocomplete="off">
-      <div id="results"></div><div id="main">
-      ${today ? `<a class="card hero" href="#/workout/${esc(today.id)}"><span class="pill">${t('home.today')}</span><h2>${today.icon} ${esc(today.name)}</h2><p>${esc(today.goal)} · ${t('common.minutes', { count: today.minutes })} · ${levelName(today.level)}</p><span class="btn primary">${t('home.startNow')}</span></a>` : ''}
-      <h2 class="sec">${t('home.areas')}</h2><div class="areas">${D.AREAS.map((a) => `<a class="area" href="#/area/${a.id}"><span class="ai" aria-hidden="true">${a.icon}</span><span>${esc(a.label)}</span></a>`).join('')}</div>
       <h2 class="sec">${t('home.equipment')}</h2>${eqChips(eqFilter)}
-      <h2 class="sec">${t('home.routines')}</h2><div class="hscroll">${D.ROUTINES.map(routineCard).join('')}</div></div>`;
+      <div id="results"></div><div id="main">
+      <h2 class="sec">${t('home.areas')}</h2><div class="areas">${D.AREAS.map((a) => `<a class="area" href="#/area/${a.id}"><span class="ai" aria-hidden="true">${a.icon}</span><span>${esc(a.label)}</span></a>`).join('')}</div>
+      <h2 class="sec">${t('home.routines')}</h2><div class="hscroll">${D.ROUTINES.map(S.routineCard).join('') || `<p class="empty">${t('routines.none')}</p>`}</div>
+      ${quick.length ? `<h2 class="sec">${t('today.quick')}</h2><div class="hscroll">${quick.map(S.routineCard).join('')}</div>` : ''}
+      ${programmes.length ? `<h2 class="sec">${t('programme.title')}</h2><div class="list">${programmes.map((p) => S.programmeCard(p, history, Date.now(), undefined, store.getProgramme()?.id === p.id)).join('')}</div>` : ''}</div>`;
     const results = $(view, '#results'), main = $(view, '#main');
     const runSearch = () => {
       const q = $(view, '#q').value.trim();
-      if (!q && !eqFilter) { results.innerHTML = ''; main.hidden = false; return; }
       main.hidden = !!q;
       if (!q) { results.innerHTML = ''; return; }
       const list = D.filter({ q, equipment: eqFilter || undefined });
@@ -185,16 +185,20 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
     $(view, '#q').addEventListener('input', runSearch);
     $$(view, '[data-eq]').forEach((b) => b.addEventListener('click', () => { eqFilter = b.dataset.eq; $$(view, '[data-eq]').forEach((x) => x.classList.toggle('on', x.dataset.eq === eqFilter)); runSearch(); }));
   }
-  function routineCard(r) {
-    return `<a class="card routine" href="#/routine/${esc(r.id)}"><span class="ri" aria-hidden="true">${r.icon}</span><h3>${esc(r.name)}</h3><p class="muted">${esc(t('routines.meta', { minutes: r.minutes, count: r.items.length }))}</p><span class="pill lvl-${esc(r.level)}">${levelName(r.level)}</span></a>`;
-  }
-  function routines() {
-    view.innerHTML = `<header class="hd"><h1>${t('routines.title')}</h1></header><div class="list">${D.ROUTINES.map(routineCard).join('') || `<p class="empty">${t('routines.none')}</p>`}</div>`;
+  function programmeScreen(id) {
+    const page = S.programmeHtml({ ...habitContext(), id });
+    if (!page) return notFound();
+    view.innerHTML = `<header class="hd">${back()}<h1>${esc(page.title)}</h1></header>${page.body}`;
+    bindBack(view);
+    const enrol = $(view, '[data-enrol]');
+    if (enrol) enrol.addEventListener('click', () => { store.setProgramme({ id }); programmeScreen(id); });
+    const leaveBtn = $(view, '[data-leave]');
+    if (leaveBtn) leaveBtn.addEventListener('click', () => { store.setProgramme(null); programmeScreen(id); });
   }
   function routineDetail(id) {
-    const r = D.ROUTINES.find((x) => x.id === id);
+    const r = S.routinesOf(D).find((x) => x.id === id);
     if (!r) return notFound();
-    view.innerHTML = `<header class="hd">${back('#/routines')}<h1>${r.icon} ${esc(r.name)}</h1></header><p class="muted">${esc(r.goal)} · ${t('common.minutes', { count: r.minutes })} · ${levelName(r.level)}</p>
+    view.innerHTML = `<header class="hd">${back()}<h1>${r.icon} ${esc(r.name)}</h1></header><p class="muted">${esc(r.goal)} · ${t('common.minutes', { count: r.minutes })} · ${levelName(r.level)}</p>
       <ol class="list steps-list">${r.items.map((it) => { const ex = D.byId(it.exerciseId); return ex ? `<li><a class="card ex-card" href="#/exercise/${esc(ex.id)}"><h3>${esc(ex.name)}</h3><span class="rx">${esc(rx({ ...ex, prescription: { ...ex.prescription, sets: it.sets ?? ex.prescription.sets, ...(it.reps != null ? { reps: it.reps } : {}), ...(it.holdSec != null ? { holdSec: it.holdSec } : {}), ...(it.durationSec != null ? { holdSec: it.durationSec } : {}) } }))}</span></a></li>` : ''; }).join('')}</ol>
       <div class="sticky-cta"><a class="btn primary big" href="#/workout/${esc(r.id)}">${t('routines.start')}</a></div>`;
     bindBack(view);
@@ -295,8 +299,16 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
   function workout(param) {
     let plan;
     let title = '';
+    let routine = null, session = null; // session: the programme day being run
     if (param.startsWith('ex::')) { const ex = D.byId(param.slice(4)); if (!ex) return notFound(); plan = [resolveItem(ex)]; title = ex.name; }
-    else { const r = D.ROUTINES.find((x) => x.id === param); if (!r) return notFound(); plan = buildPlan(r, D.byId); title = r.name; }
+    else {
+      if (param.startsWith('p::')) { session = S.programmeSession(D, param, store.getHistory(), Date.now()); }
+      // Back onto a finished programme day: show the programme instead of "not found".
+      if (param.startsWith('p::') && !session) return location.replace(`#/programme/${encodeURIComponent(param.split('::')[1])}`);
+      const r = session ? session.routine : S.routinesOf(D).find((x) => x.id === param);
+      if (!r) return notFound();
+      plan = buildPlan(r, D.byId); title = r.name; routine = r;
+    }
     if (!plan.length) return notFound();
     let st = initState(plan);
     const cuffState = CU.initialCuffState(plan, { inherit: param.startsWith('ex::'), getPref: store.getPref }); // routines never start with cuffs on
@@ -355,8 +367,10 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
     }
     function finish() {
       if (saved) return; saved = true;
-      const sum = summarize(st);
-      if (st.elapsed > 1) { store.addHistory({ routineId: param, name: title, ...sum }); store.syncProgress(); }
+      let sum = summarize(st, { minutes: routine?.minutes });
+      const routineId = routine ? routine.id : param;
+      if (session && S.countsForProgramme(st.status === 'done', { ...sum, routineId })) sum = summarize(st, { minutes: routine.minutes, programmeId: session.programmeId, day: session.day });
+      if (st.elapsed > 1) { store.addHistory({ routineId, name: title, ...sum }); store.syncProgress(); }
     }
     function dispatch(e) {
       const wasPaused = st.paused;
@@ -399,7 +413,7 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
         sideEl.textContent = '';
         main.innerHTML = `<div class="finish"><div class="trophy" aria-hidden="true">🏆</div><h1>${t('workout.great')}</h1><p class="muted">${t('workout.done')}</p>
           <div class="stats"><div><b>${fmtTime(s.durationSec)}</b><span>${t('workout.duration')}</span></div><div><b>${s.exercises.length}</b><span>${t('workout.exercises')}</span></div><div><b>${s.totalReps}</b><span>${t('workout.reps')}</span></div></div>
-          <a class="btn primary big" href="#/">${t('workout.end')}</a><a class="btn" href="#/history">${t('workout.history')}</a></div>`;
+          <a class="btn primary big" href="#/">${t('workout.end')}</a><a class="btn" href="#/progress">${t('workout.history')}</a></div>`;
         return;
       }
       sideEl.textContent = it.perSide ? t(st.side === 0 ? 'workout.left' : 'workout.right') : '';
@@ -484,12 +498,13 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
     sync(st.fx); draw();
   }
 
-  // ---------- history / settings ----------
-  function historyScreen() {
-    const h = store.getHistory(); const streak = store.weeklyStreak(h);
-    view.innerHTML = `<header class="hd"><h1>${t('history.title')}</h1></header>
-      <div class="stats"><div><b>${streak}</b><span>${t('history.streak')}</span></div><div><b>${h.length}</b><span>${t('history.workouts')}</span></div><div><b>${h.reduce((a, x) => a + (x.totalReps || 0), 0)}</b><span>${t('history.reps')}</span></div></div>
-      <div class="list">${h.length ? h.map((x) => `<div class="card"><div class="row"><h3>${esc(x.name || t('history.defaultName'))}</h3><span class="muted">${fmtTime(x.durationSec)}</span></div><p class="muted">${esc(t('history.entry', { date: fmtDate(new Date(x.date), DATE_OPTS), exercises: x.exercises?.length || 0, reps: x.totalReps || 0 }))}</p></div>`).join('') : `<p class="empty">${t('history.empty')}</p>`}</div>`;
+  // ---------- progress / settings ----------
+  function progressScreen() {
+    view.innerHTML = S.progressHtml({ ...habitContext(), progress: store.getProgress() });
+    $$(view, '[data-goal]').forEach((b) => b.addEventListener('click', () => {
+      const y = window.scrollY;
+      store.setHabit({ weeklyGoal: +b.dataset.goal }); progressScreen(); window.scrollTo(0, y);
+    }));
   }
   function settingsScreen() {
     const langBtns = LOCALES.map((l) => `<button data-lang="${l.id}" class="${getLocale() === l.id ? 'on' : ''}">${esc(l.native)}${isBeta(l.id) ? ` ${esc(t('settings.beta'))}` : ''}</button>`).join('');
@@ -596,6 +611,8 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
   function notFound() { view.innerHTML = `<header class="hd">${back()}<h1>${t('common.notFoundTitle')}</h1></header><p class="empty">${t('common.notFoundText')}</p>`; bindBack(view); }
 
   // ---------- router ----------
+  const LIB = '#/library';
+  const TAB_OF = { today: '#/', home: '#/', routines: LIB, routine: LIB, programme: LIB, area: LIB, exercise: LIB, history: '#/progress', creator: '#/settings' };
   function route() {
     if (destroyed || !D) return;
     const arrived = history.state?.gb ?? null;
@@ -609,20 +626,21 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
     if (offMotion) offMotion();
     handlers = { cycle: null, phase: null };
     const parts = (location.hash.replace(/^#\/?/, '') || '').split('/').map(decodeURIComponent);
-    const [name, arg] = [parts[0] || 'home', parts.slice(1).join('/')];
+    const [name, arg] = [parts[0] || 'today', parts.slice(1).join('/')];
     const wk = name === 'workout';
     tabs.hidden = wk || name === 'creator';
-    $$(tabs, 'a').forEach((a) => a.classList.toggle('on', a.dataset.tab === (name === 'home' ? '#/' : name === 'routine' ? '#/routines' : name === 'creator' ? '#/settings' : '#/' + name)));
+    $$(tabs, 'a').forEach((a) => a.classList.toggle('on', a.dataset.tab === (TAB_OF[name] ?? '#/' + name)));
     view.scrollTop = 0; window.scrollTo(0, 0);
     view.className = 'view' + (wk ? ' wkview' : '') + (name === 'creator' ? ' crview' : '');
     switch (name) {
-      case 'home': return home();
-      case 'routines': return routines();
+      case 'today': case 'home': return today();
+      case 'library': case 'routines': return library();
+      case 'programme': return programmeScreen(arg);
       case 'area': return area(arg);
       case 'exercise': return exercise(arg);
       case 'routine': return routineDetail(arg);
       case 'workout': return workout(arg);
-      case 'history': return historyScreen();
+      case 'progress': case 'history': return progressScreen();
       case 'settings': return settingsScreen();
       case 'creator': return creatorScreen();
       default: return notFound();
@@ -665,6 +683,7 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
     if (!settings.safetyAck) showSafetyNotice();
     if (!D) D = await import('./data.js');
     if (destroyed) return;
+    store.syncProgress(); // credits history saved before XP and gold existed
     selfAvatar = await store.getSelfAvatar();
     if (destroyed) return;
     // the viewer already loads the default coach; only an upload or a saved self avatar replaces it
