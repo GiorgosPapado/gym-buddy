@@ -10,6 +10,7 @@ import * as safetyText from '../data/safety.js';
 import { t, setLocale, getLocale, fmtDate, isBeta } from '../i18n/index.js';
 import { LOCALES } from '../i18n/locales.js';
 import { getItem } from '../cosmetics/catalogue.js';
+import { applyReminder, canNotify, normalizeReminder, reminderIcs } from '../habit/reminders.js';
 
 const LEVEL_IDS = ['beginner', 'intermediate', 'advanced'];
 const levelName = (k) => (LEVEL_IDS.includes(k) ? t(`level.${k}`) : '');
@@ -526,6 +527,37 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
     }));
     $$(view, '[data-equip]').forEach((b) => b.addEventListener('click', () => { pendingEquip = [b.dataset.equip]; location.hash = '#/creator'; }));
   }
+  const syncReminder = (ask = false) => applyReminder(store.getHabit().reminder, { channel: t('reminder.title'), title: t('reminder.push'), body: t('reminder.pushBody') }, { ask });
+  function reminderBlock() {
+    const r = normalizeReminder(store.getHabit().reminder), native = canNotify();
+    return `<section class="blk"><h2>${t('reminder.title')}</h2>
+        ${native ? `<label class="set"><span>${t('reminder.on')}</span><input type="checkbox" id="s-rem" ${r.on ? 'checked' : ''}></label>` : ''}
+        <label class="set"><span>${t('reminder.time')}</span><input type="time" id="s-remtime" value="${r.time}" required></label>
+        ${native ? '' : `<button type="button" class="btn" id="s-remics">${t('reminder.calendar')}</button>`}
+        <p class="hint" id="s-remmsg" role="status">${t(native ? 'reminder.hintApp' : 'reminder.hintWeb')}</p></section>`;
+  }
+  function bindReminder() {
+    const save = (patch) => store.setHabit({ reminder: { ...normalizeReminder(store.getHabit().reminder), ...patch } });
+    const box = $(view, '#s-rem'), msg = $(view, '#s-remmsg'), time = $(view, '#s-remtime');
+    const show = (state) => {
+      if (state === 'denied' || state === 'error') { save({ on: false }); box.checked = false; }
+      msg.textContent = t({ on: 'reminder.isOn', denied: 'reminder.denied', error: 'reminder.failed' }[state] || 'reminder.hintApp', { time: time.value });
+    };
+    time.addEventListener('change', async () => {
+      if (!time.value) return;
+      save({ time: time.value });
+      if (box?.checked) show(await syncReminder());
+    });
+    box?.addEventListener('change', async () => { save({ on: box.checked }); show(await syncReminder(true)); });
+    if (box?.checked) syncReminder().then(show); // the permission may have been taken back in the phone's settings
+    $(view, '#s-remics')?.addEventListener('click', () => {
+      const url = URL.createObjectURL(new Blob([reminderIcs({ time: time.value, title: t('reminder.push') })], { type: 'text/calendar' }));
+      const a = Object.assign(document.createElement('a'), { href: url, download: 'workout-reminder.ics' });
+      a.click();
+      setTimeout(() => URL.revokeObjectURL(url), 10000);
+      msg.textContent = t('reminder.saved');
+    });
+  }
   function settingsScreen() {
     const langBtns = LOCALES.map((l) => `<button data-lang="${l.id}" class="${getLocale() === l.id ? 'on' : ''}">${esc(l.native)}${isBeta(l.id) ? ` ${esc(t('settings.beta'))}` : ''}</button>`).join('');
     view.innerHTML = `<header class="hd"><h1>${t('settings.title')}</h1></header>
@@ -538,6 +570,7 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
         <button class="btn" id="s-test">${t('settings.test')}</button>
         <p class="muted" id="s-testres" role="status"></p>
         <p class="hint" id="s-voicehelp" ${voice.isNative() ? '' : 'hidden'}>${voiceHelp()}</p></section>
+      ${reminderBlock()}
       <section class="blk"><h2>${safetyText.SAFETY_TITLE}</h2><p class="hint">${safetyText.SAFETY_NOTICE}</p></section>
       <section class="blk"><h2>${t('settings.coach')}</h2><div class="seg wide wrap" role="group" aria-label="${t('settings.avatarAria')}">${AVATAR_IDS.map((k) => `<button data-av="${k}" class="${settings.avatar === k ? 'on' : ''}">${t(`avatar.${k}`)}</button>`).join('')}</div>
         <a class="btn big" href="#/creator" id="s-creator">${t('settings.editCoach')}</a>
@@ -547,6 +580,7 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
       <section class="blk"><h2>${t('settings.units')}</h2><div class="seg wide" role="group" aria-label="${t('settings.units')}">${['kg', 'lb'].map((u) => `<button data-unit="${u}" class="${settings.units === u ? 'on' : ''}">${u}</button>`).join('')}</div></section>
       <section class="blk"><h2>${t('settings.data')}</h2><button class="btn danger" id="s-reset">${t('settings.reset')}</button></section>
       <section class="blk"><a class="btn" href="./third-party-notices.txt" ${voice.isNative() ? '' : 'target="_blank" rel="noopener"'}>${t('settings.licenses')}</a><p class="hint" id="s-disclaimer">${safetyText.FITNESS_DISCLAIMER}</p></section>`;
+    bindReminder();
     const save = (patch) => { settings = store.setSettings(patch); voice.configure({ enabled: settings.voiceOn, voiceURI: settings.voiceURI, rate: settings.voiceRate }); };
     $(view, '#s-voice').addEventListener('change', (e) => save({ voiceOn: e.target.checked }));
     $(view, '#s-rate').addEventListener('input', (e) => { $(view, '#s-ratev').textContent = e.target.value + '×'; save({ voiceRate: +e.target.value }); });
@@ -587,7 +621,7 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
     $$(view, '[data-unit]').forEach((b) => b.addEventListener('click', () => { save({ units: b.dataset.unit }); $$(view, '[data-unit]').forEach((x) => x.classList.toggle('on', x === b)); }));
     $(view, '#s-reset').addEventListener('click', async () => {
       if (!confirm(t('settings.resetConfirm'))) return;
-      await store.resetAll(); selfAvatar = null; settings = store.getSettings(); save({}); toast(t('settings.resetDone')); settingsScreen();
+      await store.resetAll(); if (canNotify()) syncReminder(); selfAvatar = null; settings = store.getSettings(); save({}); toast(t('settings.resetDone')); settingsScreen();
       applyAvatarSetting(); // the erased coach must not stay on screen
     });
   }
@@ -692,6 +726,7 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
     try { await setLocale(id); } catch (err) { console.error(err); toast(t('settings.languageFailed')); return; }
     settings = store.setSettings({ locale: id });
     await voice.setLanguage(id);
+    if (canNotify()) syncReminder(); // the scheduled text follows the language
     voice.configure({ enabled: settings.voiceOn, voiceURI: settings.voiceURI, rate: settings.voiceRate });
     renderChrome();
     if (location.hash.startsWith('#/settings')) settingsScreen(); else route();
@@ -704,6 +739,7 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
     if (!settings.safetyAck) showSafetyNotice();
     if (!D) D = await import('./data.js');
     if (destroyed) return;
+    if (canNotify() && normalizeReminder(store.getHabit().reminder).on) syncReminder(); // an app update or a restore may have dropped it
     store.syncProgress(); // credits history saved before XP and gold existed
     selfAvatar = await store.getSelfAvatar();
     if (destroyed) return;

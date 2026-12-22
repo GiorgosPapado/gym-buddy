@@ -129,11 +129,11 @@ the PNG files by hand.
 
 ## Things to check on a real phone
 
+- Daily reminder (Settings): turn it on, allow notifications, and check that it arrives within an hour after the set time,
+  also after a restart. Some makers' battery savers block it. Checked on an Android 15 emulator only.
 - Launcher icon and splash screen.
-- Photo measurement (uses MediaPipe wasm loaded from
-  `/vendor/mediapipe/vision_bundle.mjs`) is UNVERIFIED under Capacitor. The
-  app is served from `https://localhost` inside the phone. Test it on a real
-  device before telling anyone it works.
+- Photo measurement (MediaPipe). Checked on an Android 15 emulator: it works and sends nothing out (see
+  `public/vendor/mediapipe/PROVENANCE.md`). Speed and memory on a real phone are not checked yet.
 - Greek (el-GR) voice: the Android WebView has no `speechSynthesis`, so the
   app uses the native plugin `@capacitor-community/text-to-speech`. After
   pulling a change run `npm install` and `npm run cap:sync` before

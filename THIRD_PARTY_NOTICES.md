@@ -13,7 +13,7 @@ after any dependency change.
 | Component | Licence | Where |
 |---|---|---|
 | [three.js](https://github.com/mrdoob/three.js) | MIT | npm `three` |
-| [Capacitor](https://github.com/ionic-team/capacitor) core and app plugin | MIT | npm `@capacitor/core`, `@capacitor/app` |
+| [Capacitor](https://github.com/ionic-team/capacitor) core, app and local notifications plugins | MIT | npm `@capacitor/core`, `@capacitor/app`, `@capacitor/local-notifications` |
 | [Capacitor text-to-speech](https://github.com/capacitor-community/text-to-speech) | MIT | npm `@capacitor-community/text-to-speech` |
 | [tslib](https://github.com/microsoft/tslib) | 0BSD | dependency of `@capacitor/core` |
 | [MediaPipe Tasks Vision](https://github.com/google-ai-edge/mediapipe) and pose landmarker model | Apache-2.0 | `public/vendor/mediapipe/` (see its `PROVENANCE.md`) |
