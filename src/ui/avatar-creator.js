@@ -4,8 +4,9 @@
 // loaded lazily, so this module and its pure helpers stay importable from Node tests.
 import { t } from '../i18n/index.js';
 import { loadBodyModule } from '../body-modules.js';
-import { HAIR_STYLES, HAIR_COLORS, OUTFITS, OUTFIT_COLORS, normalizeLook } from '../body/preset-catalog.js';
+import { HAIR_STYLES, HAIR_COLORS, OUTFITS, OUTFIT_COLORS, HEAD_ACCESSORIES, WRIST_ACCESSORIES, normalizeLook } from '../body/preset-catalog.js';
 import { owned, itemId } from '../cosmetics/catalogue.js';
+import { equip } from '../cosmetics/wardrobe.js';
 
 export const REBUILD_MS = 80;
 /** Group titles by group id, read from the active language. */
@@ -117,6 +118,7 @@ export function createRebuilder(run, ms = REBUILD_MS, clock = { setTimeout, clea
  *   viewer,                         // contract viewer (optional methods used if present: setAvatar, showIdle, setView)
  *   place(slotEl),                  // moves the persistent 3D stage into slotEl
  *   saved,                          // stored self avatar or null
+ *   unlocked, equip,                // unlocked wardrobe ids; owned ids to put into the draft on open
  *   save(obj) -> Promise<boolean>,  // persists + selects it
  *   exit(saved:boolean),            // navigate away (the host restores the previous coach when saved === false)
  *   toast(msg),
@@ -144,7 +146,8 @@ export function mountCreator(view, ctx) {
   }
   if (disposed) return;
 
-  const draft = makeDraft(ctx.saved, mod);
+  let draft = makeDraft(ctx.saved, mod);
+  for (const id of ctx.equip || []) draft = equip(draft, id, ctx.unlocked);
   const hasPreview = !!(viewer && viewer.setAvatar);
   let previewOk = !hasPreview;
 
@@ -152,11 +155,12 @@ export function mountCreator(view, ctx) {
       <label class="set col"><span>${esc(p.label)}: <b data-val="${esc(p.id)}">${formatParam(p, draft.params[p.id])}</b></span>
       <input type="range" data-pid="${esc(p.id)}" min="${p.min}" max="${p.max}" step="${p.step}" value="${draft.params[p.id]}" aria-label="${esc(p.label)}"></label>`).join('')}</section>`).join('');
   const chips = (list, attr, cur, label) => `<div class="chips" role="radiogroup" aria-label="${esc(label)}">${list.map((x) => `<button type="button" role="radio" class="chip" ${attr}="${x.id}" aria-checked="${x.id === cur}">${esc(x.label)}</button>`).join('')}</div>`;
-  // Priced and milestone looks stay hidden until the wardrobe screen can sell them.
-  const mine = owned();
+  // Looks that are not owned yet are sold on the wardrobe screen; here only owned ones can be picked.
+  const mine = owned(ctx.unlocked);
   const free = (slot, list) => list.filter((x) => mine.has(itemId(slot, x.id)));
   const hairSw = free('hairColor', HAIR_COLORS).map((c) => `<button type="button" role="radio" class="swatch" data-hair-color="${c.color}" style="--sw:${c.color}" title="${esc(c.label)}" aria-label="${esc(c.label)}" aria-checked="${c.color === draft.hair.color}"></button>`).join('');
   const outfitSw = free('outfitColor', OUTFIT_COLORS).map((c) => `<button type="button" role="radio" class="swatch pair" data-outfit-pair="${c.id}" style="--sw:linear-gradient(135deg,${c.top} 50%,${c.bottom} 50%)" title="${esc(c.label)}" aria-label="${esc(c.label)}" aria-checked="${c.top === draft.outfit.top && c.bottom === draft.outfit.bottom}"></button>`).join('');
+  const accChips = (slot, list, attr, cur, label) => chips(free(slot, list), attr, cur, label);
   const swatches = SKIN_TONES.map((t) => `<button type="button" role="radio" class="swatch" data-skin="${t.color}" style="--sw:${t.color}" title="${esc(t.label)}" aria-label="${esc(t.label)}" aria-checked="${t.color === draft.skin}"></button>`).join('');
 
   view.innerHTML = `<div class="ex-layout cr">
@@ -174,6 +178,8 @@ export function mountCreator(view, ctx) {
         <div class="swatches" role="radiogroup" aria-label="${MSG.hairColor}">${hairSw}</div></section>
       <section class="blk"><h2>${MSG.outfit}</h2>${chips(free('outfit', OUTFITS), 'data-outfit-style', draft.outfit.style, MSG.outfitStyle)}
         <div class="swatches" role="radiogroup" aria-label="${MSG.outfitColor}">${outfitSw}</div></section>
+      <section class="blk"><h2>${t('wardrobe.kind.accessory')}</h2>${accChips('head', HEAD_ACCESSORIES, 'data-acc-head', draft.acc.head, t('wardrobe.head'))}${accChips('wrists', WRIST_ACCESSORIES, 'data-acc-wrists', draft.acc.wrists, t('wardrobe.wrists'))}
+        <a class="btn" href="#/wardrobe" data-wardrobe>${t('wardrobe.open')}</a></section>
       <div class="cr-actions"><button class="btn primary" data-save>${MSG.save}</button><button class="btn" data-reset>${MSG.reset}</button><button class="btn" data-cancel>${MSG.cancel}</button></div>
     </div></div>`;
   const $ = (sel) => view.querySelector(sel);
@@ -203,6 +209,8 @@ export function mountCreator(view, ctx) {
     $$('[data-hair-style]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.hairStyle === draft.hair.style)));
     $$('[data-hair-color]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.hairColor === draft.hair.color)));
     $$('[data-outfit-style]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.outfitStyle === draft.outfit.style)));
+    $$('[data-acc-head]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.accHead === draft.acc.head)));
+    $$('[data-acc-wrists]').forEach((b) => b.setAttribute('aria-checked', String(b.dataset.accWrists === draft.acc.wrists)));
     $$('[data-outfit-pair]').forEach((b) => { const c = OUTFIT_COLORS.find((x) => x.id === b.dataset.outfitPair); b.setAttribute('aria-checked', String(c.top === draft.outfit.top && c.bottom === draft.outfit.bottom)); });
     syncRoving();
   };
@@ -238,6 +246,8 @@ export function mountCreator(view, ctx) {
   pick('[data-hair-style]', (b) => { draft.hair.style = b.dataset.hairStyle; });
   pick('[data-hair-color]', (b) => { draft.hair.color = b.dataset.hairColor; });
   pick('[data-outfit-style]', (b) => { draft.outfit.style = b.dataset.outfitStyle; });
+  pick('[data-acc-head]', (b) => { draft.acc.head = b.dataset.accHead; });
+  pick('[data-acc-wrists]', (b) => { draft.acc.wrists = b.dataset.accWrists; });
   pick('[data-outfit-pair]', (b) => { const c = OUTFIT_COLORS.find((x) => x.id === b.dataset.outfitPair); draft.outfit.top = c.top; draft.outfit.bottom = c.bottom; });
   $$('[data-view]').forEach((b) => b.addEventListener('click', () => { if (viewer) viewer.setView(b.dataset.view); $$('[data-view]').forEach((x) => x.classList.toggle('on', x === b)); }));
   $('[data-reset]').addEventListener('click', () => { draft.params = mod.clampParams(mod.defaultParams()); draft.skin = DEFAULT_SKIN; Object.assign(draft, normalizeLook(null)); syncControls(); rebuilder.trigger(); });

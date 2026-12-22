@@ -9,6 +9,7 @@ import * as S from './screens.js';
 import * as safetyText from '../data/safety.js';
 import { t, setLocale, getLocale, fmtDate, isBeta } from '../i18n/index.js';
 import { LOCALES } from '../i18n/locales.js';
+import { getItem } from '../cosmetics/catalogue.js';
 
 const LEVEL_IDS = ['beginner', 'intermediate', 'advanced'];
 const levelName = (k) => (LEVEL_IDS.includes(k) ? t(`level.${k}`) : '');
@@ -504,11 +505,26 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
 
   // ---------- progress / settings ----------
   function progressScreen() {
-    view.innerHTML = S.progressHtml({ ...habitContext(), progress: store.getProgress() });
+    view.innerHTML = S.progressHtml({ ...habitContext(), progress: store.getProgress(), wardrobe: store.getWardrobe() });
     $$(view, '[data-goal]').forEach((b) => b.addEventListener('click', () => {
       const y = window.scrollY;
       store.setHabit({ weeklyGoal: +b.dataset.goal }); progressScreen(); window.scrollTo(0, y);
     }));
+  }
+  // ---------- wardrobe ----------
+  let pendingEquip = []; // owned item ids to put into the creator draft once it opens
+  function wardrobeScreen(confirming = null) {
+    view.innerHTML = S.wardrobeHtml({ w: store.getWardrobe(), confirming, custom: settings.avatar === 'custom', back: back('#/progress') });
+    bindBack(view);
+    $$(view, '[data-buy]').forEach((b) => b.addEventListener('click', () => { const y = window.scrollY; wardrobeScreen(b.dataset.buy); window.scrollTo(0, y); }));
+    $$(view, '[data-cancel-buy]').forEach((b) => b.addEventListener('click', () => { const y = window.scrollY; wardrobeScreen(); window.scrollTo(0, y); }));
+    $$(view, '[data-confirm]').forEach((b) => b.addEventListener('click', () => {
+      const y = window.scrollY;
+      const r = store.unlockItem(b.dataset.confirm);
+      toast(r.ok ? t('wardrobe.unlocked', { item: S.itemLabel(getItem(b.dataset.confirm)) }) : t('wardrobe.failed'));
+      wardrobeScreen(); window.scrollTo(0, y);
+    }));
+    $$(view, '[data-equip]').forEach((b) => b.addEventListener('click', () => { pendingEquip = [b.dataset.equip]; location.hash = '#/creator'; }));
   }
   function settingsScreen() {
     const langBtns = LOCALES.map((l) => `<button data-lang="${l.id}" class="${getLocale() === l.id ? 'on' : ''}">${esc(l.native)}${isBeta(l.id) ? ` ${esc(t('settings.beta'))}` : ''}</button>`).join('');
@@ -594,7 +610,7 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
     }
     if (gone || destroyed) return;
     handle = mountCreator(view, {
-      viewer, place, toast, saved: selfAvatar,
+      viewer, place, toast, saved: selfAvatar, unlocked: store.getWardrobe().unlocked, equip: pendingEquip.splice(0),
       async save(obj) {
         if ((await store.putSelfAvatar(obj)) === null) return false;
         selfAvatar = obj; saved = true;
@@ -616,7 +632,7 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
 
   // ---------- router ----------
   const LIB = '#/library';
-  const TAB_OF = { today: '#/', home: '#/', routines: LIB, routine: LIB, programme: LIB, area: LIB, exercise: LIB, history: '#/progress', creator: '#/settings' };
+  const TAB_OF = { today: '#/', home: '#/', routines: LIB, routine: LIB, programme: LIB, area: LIB, exercise: LIB, history: '#/progress', wardrobe: '#/progress', creator: '#/settings' };
   function route() {
     if (destroyed || !D) return;
     const arrived = history.state?.gb ?? null;
@@ -645,6 +661,7 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
       case 'routine': return routineDetail(arg);
       case 'workout': return workout(arg);
       case 'progress': case 'history': return progressScreen();
+      case 'wardrobe': return wardrobeScreen();
       case 'settings': return settingsScreen();
       case 'creator': return creatorScreen();
       default: return notFound();

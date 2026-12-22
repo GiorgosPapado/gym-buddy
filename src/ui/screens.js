@@ -5,6 +5,8 @@ import { dailyStreak } from '../habit/streak.js';
 import { weekProgress, normalizeGoal, MIN_WEEKLY_GOAL, MAX_WEEKLY_GOAL } from '../habit/goals.js';
 import { badges } from '../habit/badges.js';
 import { levelOf, sessionCounts } from '../progress/score.js';
+import { HAIR_COLORS, OUTFIT_COLORS } from '../body/preset-catalog.js';
+import { groupByKind, itemStatus } from '../cosmetics/wardrobe.js';
 
 const CIRC = 2 * Math.PI * 52;
 const BADGE_ICONS = { sessions: '🏋️', streak: '🔥', weeks: '📅' };
@@ -93,7 +95,48 @@ export function todayHtml({ D, history, habit, programmeState, now, tz }) {
     : programmesOf(D).length ? `<h2 class="sec">${t('programme.title')}</h2><a class="card" href="#/library"><h3>${t('programme.browse')}</h3><p class="muted">${t('programme.browseText')}</p></a>` : ''}`;
 }
 
-export function progressHtml({ D, history, habit, progress, now, tz }) {
+const LABEL_KIND = { hairColor: 'hairColor', outfit: 'outfit', outfitColor: 'outfitColor', head: 'headAccessory', wrists: 'wristAccessory', hairStyle: 'hairStyle' };
+/** The name of a catalogue item in the active language. */
+export const itemLabel = (it) => t(`creator.${LABEL_KIND[it.slot]}.${it.ref}`);
+
+function swatchOf(it) {
+  const col = it.slot === 'hairColor' ? HAIR_COLORS.find((c) => c.id === it.ref)
+    : it.slot === 'outfitColor' ? OUTFIT_COLORS.find((c) => c.id === it.ref) : null;
+  if (!col) return `<span class="wd-ico" aria-hidden="true">${it.slot === 'wrists' ? '🤲' : it.slot === 'head' ? '🧢' : '👕'}</span>`;
+  const bg = col.color ? col.color : `linear-gradient(135deg,${col.top} 50%,${col.bottom} 50%)`;
+  return `<span class="wd-sw" style="--sw:${bg}" aria-hidden="true"></span>`;
+}
+
+/**
+ * The wardrobe screen. `w` = store.getWardrobe(); `confirming` = the item id waiting for its confirm line.
+ * Buttons: data-buy (ask), data-confirm / data-cancel (answer), data-equip (put it into the creator draft).
+ */
+export function wardrobeHtml({ w, confirming = null, custom = false, back = '' }) {
+  const state = { earned: w.earned, unlocked: w.unlocked, levels: w.levels };
+  const card = (it) => {
+    const s = itemStatus(it.id, state);
+    const name = esc(itemLabel(it));
+    let note = '', action = '';
+    if (s.status === 'owned') action = `<span class="pill">${t('wardrobe.owned')}</span><button type="button" class="btn" data-equip="${esc(it.id)}">${t('wardrobe.equip')}</button>`;
+    else if (s.status === 'milestone') note = `<p class="muted">${esc(t('wardrobe.milestone', { need: s.need, level: s.level, have: Math.min(s.have, s.need) }))}</p>`;
+    else if (s.status === 'gold') { note = `<p class="muted">${esc(t('wardrobe.notEnough', { n: s.missing }))}</p>`; action = `<span class="pill" aria-hidden="true">🪙 ${s.price}</span>`; }
+    else if (s.status === 'ready') {
+      if (confirming === it.id) {
+        const msg = s.price > 0 ? t('wardrobe.confirm', { item: itemLabel(it), n: s.price, left: w.balance - s.price }) : t('wardrobe.confirmFree', { item: itemLabel(it) });
+        note = `<p class="wd-confirm" role="alert">${esc(msg)}</p>`;
+        action = `<button type="button" class="btn primary" data-confirm="${esc(it.id)}">${t('wardrobe.confirmYes')}</button><button type="button" class="btn" data-cancel-buy>${t('wardrobe.cancel')}</button>`;
+      } else action = `<button type="button" class="btn primary" data-buy="${esc(it.id)}">${s.price > 0 ? t('wardrobe.unlock', { n: s.price }) : t('wardrobe.unlockFree')}</button>`;
+    }
+    const done = s.status === 'ready' && it.minLevel ? `<p class="muted">${t('wardrobe.milestoneDone')}</p>` : '';
+    return `<li class="card wd-item ${s.status}">${swatchOf(it)}<div class="wd-body"><h3>${name}</h3>${note}${done}</div><div class="wd-act">${action}</div></li>`;
+  };
+  const groups = groupByKind().map(([kind, list]) => `<section class="blk"><h2>${t(`wardrobe.kind.${kind}`)}</h2><ul class="wd-list">${list.map(card).join('')}</ul></section>`).join('');
+  return `<header class="hd">${back}<h1>${t('wardrobe.title')}</h1></header>
+    <div class="card wd-bal"><b>🪙 ${t('wardrobe.balance', { n: w.balance })}</b></div>
+    <p class="muted">${t('wardrobe.intro')}</p>${custom ? `<p class="hint">${t('wardrobe.custom')}</p>` : ''}${groups}`;
+}
+
+export function progressHtml({ D, history, habit, progress, wardrobe, now, tz }) {
   const goal = normalizeGoal(habit.weeklyGoal);
   const streak = dailyStreak(history, now, tz);
   const xp = Object.entries(progress.xp || {}).sort((a, b) => b[1] - a[1]);
@@ -105,6 +148,7 @@ export function progressHtml({ D, history, habit, progress, now, tz }) {
     <div class="card goal"><div><h3>${t('progress.goal')}</h3><p class="muted">${t('progress.goalUnit')}</p></div>
       <div class="stepper"><button type="button" class="icon-btn" data-goal="${goal - 1}" aria-label="${t('progress.less')}" ${goal <= MIN_WEEKLY_GOAL ? 'disabled' : ''}>−</button><b aria-live="polite">${goal}</b><button type="button" class="icon-btn" data-goal="${goal + 1}" aria-label="${t('progress.more')}" ${goal >= MAX_WEEKLY_GOAL ? 'disabled' : ''}>+</button></div></div>
     <div class="stats">${stat(streak.current, 'streak')}${stat(streak.best, 'best')}${stat(history.length, 'workouts')}${stat(history.reduce((a, x) => a + (x.totalReps || 0), 0), 'reps')}${stat(`🪙 ${progress.gold?.earned || 0}`, 'gold')}${stat(totalXp, 'xp')}</div>
+    <a class="card row" href="#/wardrobe"><h3>${t('wardrobe.title')}</h3><span class="pill">🪙 ${t('wardrobe.balance', { n: wardrobe?.balance ?? 0 })}</span></a>
     <h2 class="sec">${t('progress.levels')}</h2>${levels ? `<div class="list">${levels}</div>` : `<p class="muted">${t('progress.noLevels')}</p>`}
     <h2 class="sec">${t('progress.badges')}</h2><ul class="badges">${badges(history, now, tz).map((b) => `<li class="${b.earned ? 'on' : ''}"><span aria-hidden="true">${BADGE_ICONS[b.group]}</span><b>${t(`badge.${b.id}`)}</b><small>${b.earned ? t('progress.earned') : `${Math.min(b.value, b.target)}/${b.target}`}</small></li>`).join('')}</ul>
     <h2 class="sec">${t('progress.history')}</h2>
