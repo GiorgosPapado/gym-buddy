@@ -285,6 +285,17 @@ export default {
     earned: 'Erreicht',
     history: 'Verlauf',
   },
+  league: {
+    title: 'Persönliche Liga',
+    tier: { bronze: 'Bronze', silver: 'Silber', gold: 'Gold', platinum: 'Platin' },
+    run: 'Zielwochen in Folge: {n}',
+    next: 'Nächste Stufe: {tier} ab {n} Wochen',
+    top: 'Du bist in der höchsten Stufe.',
+    xp: 'XP diese Woche: {now} · letzte Woche: {last}',
+    beat: 'Mehr XP als letzte Woche!',
+    reward: 'Erreiche dein Wochenziel für +{n} Gold.',
+    paid: 'Wochenziel erreicht: +{n} Gold.',
+  },
   programme: {
     title: 'Programme',
     mine: 'Dein Programm',

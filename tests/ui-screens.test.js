@@ -5,7 +5,9 @@ import * as D from '../src/ui/data.js';
 import { setLocale } from '../src/i18n/index.js';
 import { LOCALE_IDS } from '../src/i18n/locales.js';
 import { todayHtml, progressHtml, programmeHtml, programmeSession, countsForProgramme, historyName } from '../src/ui/screens.js';
-import { emptyState } from '../src/progress/ledger.js';
+import { emptyState, GOLD } from '../src/progress/ledger.js';
+import { LEAGUE_TIERS, nextTier } from '../src/progress/league.js';
+import { dayNumber, weekStart } from '../src/habit/dates.js';
 
 const DAY = 864e5;
 const now = Date.UTC(2026, 0, 7, 12);
@@ -19,8 +21,39 @@ test('screens render without missing keys in every language', async () => {
     const html = todayHtml(ctx({ history, programmeState: { id: programme().id } }))
       + progressHtml(ctx({ history }))
       + programmeHtml(ctx({ id: programme().id })).body;
-    assert.doesNotMatch(html, /(today|progress|programme|badge|tabs)\.[a-zA-Z]|undefined|NaN/, id);
+    assert.doesNotMatch(html, /(today|progress|programme|badge|tabs|league)\.[a-zA-Z]|undefined|NaN/, id);
   }
+  await setLocale('el');
+});
+
+// `run` weeks with the goal met, ending this week when `met`, else last week.
+const leagueState = (run, met, score = 40, lastScore = 30) => {
+  const s = emptyState(), wk = weekStart(dayNumber(now, 0));
+  for (let i = 0; i < run; i++) s.weeks[(met ? wk : wk - 7) - i * 7] = { sessions: 3, score: lastScore, goal: 3, goalPaid: true, leaguePaid: true };
+  s.weeks[wk] = { sessions: met ? 3 : 1, score, goal: 3, goalPaid: met, leaguePaid: met };
+  return s;
+};
+const leagueHtml = (progress) => /<div class="card league">[^]*?<\/div><\/div>/.exec(progressHtml(ctx({ progress })))[0];
+
+test('league card: every tier in every language, with the next tier until the top', async () => {
+  assert.deepEqual([0, 2, 7, 8].map((n) => nextTier(n)?.id), ['silver', 'gold', 'platinum', undefined]);
+  for (const id of LOCALE_IDS) {
+    await setLocale(id);
+    for (const { weeks } of LEAGUE_TIERS) assert.doesNotMatch(leagueHtml(leagueState(weeks, true)), /league\.[a-z]|undefined|NaN|\{/, `${id} ${weeks}`);
+  }
+  await setLocale('en');
+  assert.match(leagueHtml(leagueState(2, true)), /Silver<\/span>[^]*in a row: 2<[^]*Gold at 4 weeks/);
+  assert.match(leagueHtml(leagueState(8, true)), /Platinum<\/span>[^]*top tier/);
+  await setLocale('el');
+});
+
+test('league card: an open week keeps the run and promises the gold; a met week reports it', async () => {
+  await setLocale('en');
+  const open = leagueHtml(leagueState(2, false, 10));
+  assert.match(open, /in a row: 2</);
+  assert.ok(open.includes(`Meet your weekly goal for +${GOLD.league} gold.`) && !open.includes('More XP than last week'));
+  const met = leagueHtml(leagueState(2, true));
+  assert.ok(met.includes(`Weekly goal met: +${GOLD.league} gold.`) && met.includes('More XP than last week'));
   await setLocale('el');
 });
 
