@@ -24,6 +24,14 @@ allprojects {
     }
 }
 
+// The local notifications plugin asks for a JDK of exactly version 21 to compile its Kotlin code. Use the JDK that runs Gradle
+// instead (21 or newer, for example the one in Android Studio), as every other module does. The bytecode stays Java 21.
+subprojects { module ->
+    if (module.name == 'capacitor-local-notifications') {
+        module.afterEvaluate { module.kotlin.jvmToolchain(JavaVersion.current().majorVersion as int) }
+    }
+}
+
 task clean(type: Delete) {
     delete rootProject.buildDir
 }

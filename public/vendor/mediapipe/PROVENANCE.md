@@ -26,5 +26,6 @@ Tested with the production build in desktop Chrome: one photo measured in the cr
 | Policy on (as shipped) | none sent | Chrome refused the log request; measuring worked |
 | Policy bypassed (control) | log `POST`, 39 bytes | stopped by the test harness before it left the PC |
 
-No request in either run carried the photo. Not yet tested in the Android WebView or in other browsers. Repeat this after
+No request in either run carried the photo. The Android app (debug build, Android 15 emulator, policy on) gave the same
+result: measuring worked, no request to another host, the log request refused. Not yet tested in other browsers. Repeat this after
 every MediaPipe update.
