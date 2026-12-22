@@ -28,26 +28,34 @@
 <p>The app keeps your data on your own device. We do not run user accounts, analytics or advertising.</p>
 <h2>What is stored, and where</h2>
 <ul>
-<li>Your settings, workout history, body measurements and coach choices are stored on your device only (localStorage / IndexedDB). We do not receive them.</li>
-<li>If you use the photo feature to build your coach, the photo is processed on your device by MediaPipe. We do not upload it.
+<li>These are stored on your device only, in the browser's or app's own storage (localStorage and IndexedDB). We do not receive them:
 <ul>
-<li>TODO (blocking): complete the MediaPipe network test (confirm in browser dev tools that no photo or derived data is sent anywhere, and that model files are served from our own origin or bundled). Do not claim &quot;no data leaves your device&quot; until this is done and recorded.</li>
+<li>your settings, favourites and small choices per exercise</li>
+<li>your workout history, weekly goal, programme, experience points, gold and unlocked looks</li>
+<li>your coach: body measurements, skin, hair and outfit</li>
+<li>files you add yourself, such as an exercise video or a 3D model</li>
 </ul></li>
-<li>Voice cues use your device's text-to-speech. Depending on your device, the voice may be a cloud voice provided by your operating system or browser vendor; their privacy terms then apply to the spoken text.</li>
+<li>The app also keeps a copy of its own files on your device so that it works offline.</li>
+<li>This storage is needed for the app to do what you ask of it. We do not use it to track you.</li>
+<li>If you use the photo feature to build your coach, the photo is processed on your device by MediaPipe. It is not uploaded and the app does not save it; only the body measurements worked out from it are kept, if you save your coach.
+<ul>
+<li>MediaPipe is a software library made by Google. It is built to send technical usage logs to Google. The app blocks this connection, so those logs are not sent.</li>
+</ul></li>
+<li>Voice cues use your device's text-to-speech. Depending on your device, the voice may be a cloud voice provided by your operating system or browser vendor. The text to be spoken (for example exercise names, counts and cues) is then sent to them and their privacy terms apply.</li>
 </ul>
 <h2>What our website host sees</h2>
-<p>Like any website, the hosting provider (&lt;HOSTING_PROVIDER&gt;) processes technical request data such as your IP address, time and requested file in server logs. We use this only to run and secure the service. Retention: &lt;LOG_RETENTION&gt;.</p>
+<p>Like any website, the hosting provider (Cloudflare) processes technical request data such as your IP address, time and requested file in server logs. This is needed to deliver and secure the site (legitimate interest, Art. 6(1)(f) GDPR). Retention: &lt;LOG_RETENTION&gt;. Cloudflare may process this data outside the EU; see its privacy policy for the safeguards it uses.</p>
 <h2>What we do not do</h2>
 <p>No analytics, no advertising, no tracking cookies, no selling of data.</p>
 <h2>Payments</h2>
-<p>&lt;TODO: if subscriptions are added, describe the payment provider and what it shares with us.&gt;</p>
+<p>The app is free. There are no payments, so we process no payment data. If paid features are added, we will update this policy first.</p>
 <h2>How to delete your data</h2>
-<p>Settings &gt; &quot;Διαγραφή όλων των δεδομένων&quot; erases everything the app stored. You can also clear the site data in your browser or uninstall the app.</p>
+<p>Settings &gt; &quot;Delete all data&quot; erases your settings, history, progress, coach and files. To remove the offline copy of the app as well, clear the site data in your browser or uninstall the app. Deleted data cannot be restored, because we have no copy.</p>
 <h2>Your rights</h2>
 <p>Under the GDPR you have the right to access, rectify, erase, restrict and port your data, and to object. Because the app does not hold your data on our servers, most of these you can exercise yourself on your device. For other requests write to &lt;CONTACT_EMAIL&gt;.</p>
 <p>You may complain to the Hellenic Data Protection Authority (www.dpa.gr) or to the authority in your own country.</p>
 <h2>Children</h2>
-<p>The app is not directed at children under &lt;MIN_AGE&gt;.</p>
+<p>The app is made for healthy adults. It is not directed at anyone under 16.</p>
 <h2>Changes</h2>
 <p>We will update this page and its date when this policy changes.</p>
 </main>

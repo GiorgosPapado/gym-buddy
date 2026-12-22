@@ -12,3 +12,19 @@ Changes: the `*_module_internal` wasm variants were removed on purpose. `Fileset
 To update: `npm pack @mediapipe/tasks-vision@<version>`, copy the same files, update this table, and re-run the creator photo flow.
 
 The npm package is intentionally NOT a dependency: only this vendored copy is used.
+
+## Network test (2026-12-22)
+
+The library queues usage logs and tries to send them to `https://odml.pa.googleapis.com/v1/log` every 60 seconds. The
+app's Content-Security-Policy (`connect-src 'self' blob: data:`, in `index.html` and `public/_headers`) blocks this.
+**Do not loosen `connect-src`**: the logs would then be sent, and the `NOTICE` file requires user consent for that.
+
+Tested with the production build in desktop Chrome: one photo measured in the creator, then 66 seconds of waiting.
+
+| Run | Requests to other hosts | Result |
+|---|---|---|
+| Policy on (as shipped) | none sent | Chrome refused the log request; measuring worked |
+| Policy bypassed (control) | log `POST`, 39 bytes | stopped by the test harness before it left the PC |
+
+No request in either run carried the photo. Not yet tested in the Android WebView or in other browsers. Repeat this after
+every MediaPipe update.

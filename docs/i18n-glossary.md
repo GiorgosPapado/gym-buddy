@@ -1,6 +1,6 @@
 # i18n glossary
 
-English is the source language. Translations (es, de, el) keep the meaning, use these fixed terms, and avoid the banned wording. `tests/wording.test.js` enforces the banned list on every file under `src/i18n/locales/<lang>/`. The es and de columns are starting suggestions; the owner confirms them.
+English is the source language. Translations (es, de, el, sr) keep the meaning, use these fixed terms, and avoid the banned wording. `tests/wording.test.js` enforces the banned list on every file under `src/i18n/locales/<lang>/`. The es and de columns are starting suggestions; the owner confirms them.
 
 ## Fixed terms
 
