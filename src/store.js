@@ -3,7 +3,9 @@ import { normalizeLook } from './body/preset-catalog.js';
 import { detectLocale, isLocale } from './i18n/locales.js';
 import { normalizeGoal } from './habit/goals.js';
 import { fold, normalizeState, PROGRESS_VERSION } from './progress/ledger.js';
-const K = { settings: 'gb:settings', history: 'gb:history', favs: 'gb:favs', prefs: 'gb:prefs', habit: 'gb:habit', programme: 'gb:programme', progress: 'gb:progress' };
+import { levelOf } from './progress/score.js';
+import { WARDROBE_VERSION, balance, normalizeUnlocked, unlock } from './cosmetics/wardrobe.js';
+const K = { settings: 'gb:settings', history: 'gb:history', favs: 'gb:favs', prefs: 'gb:prefs', habit: 'gb:habit', programme: 'gb:programme', progress: 'gb:progress', wardrobe: 'gb:wardrobe' };
 
 export const DEFAULT_SETTINGS = { voiceOn: true, voiceURI: '', voiceRate: 1, avatar: 'self', speed: 1, units: 'kg', locale: 'en' };
 /** Demo playback speeds offered in the UI (slower and faster than normal). */
@@ -90,6 +92,22 @@ export function syncProgress({ tz } = {}) {
   const { state, events } = fold(raw, history, { tz, goal: normalizeGoal(getHabit().weeklyGoal) });
   write(K.progress, state);
   return { state, events, backfilled: raw == null && history.length > 0 };
+}
+
+/** Wardrobe: the ids of the unlocked looks, the gold left to spend and each exercise's level. Read-only. */
+export function getWardrobe() {
+  const unlocked = normalizeUnlocked(read(K.wardrobe, null));
+  const p = getProgress();
+  const earned = p.gold?.earned || 0;
+  const levels = Object.fromEntries(Object.entries(p.xp || {}).map(([id, xp]) => [id, levelOf(xp)]));
+  return { unlocked, earned, levels, balance: balance(earned, unlocked) };
+}
+/** Unlocks one look with gold (see cosmetics/wardrobe.js). Repeating it never charges twice. @returns {{ok:boolean, reason?:string, wardrobe:object}} */
+export function unlockItem(id) {
+  const cur = getWardrobe();
+  const r = unlock(cur, id);
+  if (r.ok && !write(K.wardrobe, { v: WARDROBE_VERSION, owned: r.state.unlocked })) return { ok: false, reason: 'storage', wardrobe: cur };
+  return { ok: r.ok, ...(r.reason && { reason: r.reason }), wardrobe: getWardrobe() };
 }
 
 /** Consecutive-week streak (weeks starting Monday) ending this or last week. */
