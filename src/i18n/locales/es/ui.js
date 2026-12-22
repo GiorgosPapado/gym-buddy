@@ -285,6 +285,17 @@ export default {
     earned: 'Conseguida',
     history: 'Historial',
   },
+  league: {
+    title: 'Liga personal',
+    tier: { bronze: 'Bronce', silver: 'Plata', gold: 'Oro', platinum: 'Platino' },
+    run: 'Semanas seguidas con objetivo: {n}',
+    next: 'Siguiente: {tier} a las {n} semanas',
+    top: 'Estás en la categoría más alta.',
+    xp: 'XP esta semana: {now} · la anterior: {last}',
+    beat: '¡Más XP que la semana pasada!',
+    reward: 'Cumple tu objetivo semanal y gana +{n} de oro.',
+    paid: 'Objetivo semanal cumplido: +{n} de oro.',
+  },
   programme: {
     title: 'Programas',
     mine: 'Tu programa',

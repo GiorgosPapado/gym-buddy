@@ -286,6 +286,17 @@ export default {
     earned: 'Osvojeno',
     history: 'Istorija',
   },
+  league: {
+    title: 'Lična liga',
+    tier: { bronze: 'Bronza', silver: 'Srebro', gold: 'Zlato', platinum: 'Platina' },
+    run: 'Nedelje zaredom sa ispunjenim ciljem: {n}',
+    next: 'Sledeći rang: {tier} (nedelja zaredom: {n})',
+    top: 'U najvišem si rangu.',
+    xp: 'XP ove nedelje: {now} · prošle: {last}',
+    beat: 'Više XP nego prošle nedelje!',
+    reward: 'Ispuni nedeljni cilj za +{n} zlata.',
+    paid: 'Nedeljni cilj je ispunjen: +{n} zlata.',
+  },
   programme: {
     title: 'Programi',
     mine: 'Tvoj program',

@@ -12,6 +12,9 @@ export const LEAGUE_TIERS = [
 
 export const tierFor = (run) => LEAGUE_TIERS.reduce((id, t) => (run >= t.weeks ? t.id : id), LEAGUE_TIERS[0].id);
 
+/** The tier after the current one, or null at the top. */
+export const nextTier = (run) => LEAGUE_TIERS.find((t) => t.weeks > run) || null;
+
 /**
  * @param state progress state (ledger.js)
  * @returns {{weekKey:number, tier:string, run:number, sessions:number, score:number, lastScore:number, beatLast:boolean, met:boolean}}

@@ -222,6 +222,7 @@ body { overflow-x: clip; }
 .icon-btn:disabled { opacity: .4; cursor: default; }
 .prg { display: flex; align-items: center; gap: 12px; } .prg > div { flex: 1; min-width: 0; } .prg .ri { font-size: 30px; }
 .prg progress { width: 100%; height: 8px; accent-color: var(--accent); }
+.league { display: flex; align-items: flex-start; gap: 12px; margin: 12px 0; } .league > div { flex: 1; min-width: 0; } .league .ri { font-size: 34px; } .league p { margin: 4px 0 0; }
 .day.done { opacity: .65; }
 .badges { list-style: none; padding: 0; margin: 0; display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 10px; }
 .badges li { display: flex; flex-direction: column; align-items: center; gap: 4px; text-align: center; padding: 10px 6px; border-radius: var(--r); background: var(--card); border: 1px solid var(--line); overflow-wrap: anywhere; }

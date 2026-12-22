@@ -5,11 +5,14 @@ import { dailyStreak } from '../habit/streak.js';
 import { weekProgress, normalizeGoal, MIN_WEEKLY_GOAL, MAX_WEEKLY_GOAL } from '../habit/goals.js';
 import { badges } from '../habit/badges.js';
 import { levelOf, sessionCounts } from '../progress/score.js';
+import { leagueStatus, nextTier } from '../progress/league.js';
+import { GOLD } from '../progress/ledger.js';
 import { HAIR_COLORS, OUTFIT_COLORS } from '../body/preset-catalog.js';
 import { groupByKind, itemStatus } from '../cosmetics/wardrobe.js';
 
 const CIRC = 2 * Math.PI * 52;
 const BADGE_ICONS = { sessions: '🏋️', streak: '🔥', weeks: '📅' };
+const TIER_ICONS = { bronze: '🥉', silver: '🥈', gold: '🥇', platinum: '💎' };
 const DATE_OPTS = { weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' };
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const fmtTime = (sec) => { sec = Math.max(0, Math.round(sec || 0)); return `${Math.floor(sec / 60)}:${String(sec % 60).padStart(2, '0')}`; };
@@ -59,6 +62,20 @@ function weekCard(history, goal, now, tz, link = true) {
   const w = weekProgress(history.filter(sessionCounts), now, goal, tz); // same session rule as gold; repeat runs still count here
   const tag = link ? 'a class="card week" href="#/progress"' : 'div class="card week"';
   return `<${tag}>${ring(w.ratio, `${w.done}/${w.goal}`)}<div><h3>${t('today.week')}</h3><p class="muted">${t('today.goalProgress', { done: w.done, goal: w.goal })}</p>${w.met ? `<p class="met">${t('today.goalMet')}</p>` : ''}</div></${link ? 'a' : 'div'}>`;
+}
+
+/** The personal league: this user against their own past weeks. Shows what ledger.js already pays; it credits nothing. */
+function leagueCard(progress, now, tz) {
+  const l = leagueStatus(progress, now, tz);
+  const next = nextTier(l.run);
+  const lines = [
+    t('league.run', { n: l.run }),
+    next ? t('league.next', { tier: t(`league.tier.${next.id}`), n: next.weeks }) : t('league.top'),
+    t('league.xp', { now: l.score, last: l.lastScore }),
+  ];
+  return `<div class="card league"><span class="ri" aria-hidden="true">${TIER_ICONS[l.tier]}</span><div><div class="row"><h3>${t('league.title')}</h3><span class="pill">${t(`league.tier.${l.tier}`)}</span></div>
+    ${lines.map((x) => `<p class="muted">${x}</p>`).join('')}
+    ${l.beatLast ? `<p class="met">${t('league.beat')}</p>` : ''}<p class="${l.met ? 'met' : 'muted'}">${t(l.met ? 'league.paid' : 'league.reward', { n: GOLD.league })}</p></div></div>`;
 }
 
 export function programmeCard(p, history, now, tz, active = false, run) {
@@ -147,6 +164,7 @@ export function progressHtml({ D, history, habit, progress, wardrobe, now, tz })
     ${weekCard(history, goal, now, tz, false)}
     <div class="card goal"><div><h3>${t('progress.goal')}</h3><p class="muted">${t('progress.goalUnit')}</p></div>
       <div class="stepper"><button type="button" class="icon-btn" data-goal="${goal - 1}" aria-label="${t('progress.less')}" ${goal <= MIN_WEEKLY_GOAL ? 'disabled' : ''}>−</button><b aria-live="polite">${goal}</b><button type="button" class="icon-btn" data-goal="${goal + 1}" aria-label="${t('progress.more')}" ${goal >= MAX_WEEKLY_GOAL ? 'disabled' : ''}>+</button></div></div>
+    ${leagueCard(progress, now, tz)}
     <div class="stats">${stat(streak.current, 'streak')}${stat(streak.best, 'best')}${stat(history.length, 'workouts')}${stat(history.reduce((a, x) => a + (x.totalReps || 0), 0), 'reps')}${stat(`🪙 ${progress.gold?.earned || 0}`, 'gold')}${stat(totalXp, 'xp')}</div>
     <a class="card row" href="#/wardrobe"><h3>${t('wardrobe.title')}</h3><span class="pill">🪙 ${t('wardrobe.balance', { n: wardrobe?.balance ?? 0 })}</span></a>
     <h2 class="sec">${t('progress.levels')}</h2>${levels ? `<div class="list">${levels}</div>` : `<p class="muted">${t('progress.noLevels')}</p>`}

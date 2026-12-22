@@ -286,6 +286,17 @@ export default {
     earned: 'Earned',
     history: 'History',
   },
+  league: {
+    title: 'Personal league',
+    tier: { bronze: 'Bronze', silver: 'Silver', gold: 'Gold', platinum: 'Platinum' },
+    run: 'Goal weeks in a row: {n}',
+    next: 'Next tier: {tier} at {n} weeks',
+    top: 'You are in the top tier.',
+    xp: 'XP this week: {now} · last week: {last}',
+    beat: 'More XP than last week!',
+    reward: 'Meet your weekly goal for +{n} gold.',
+    paid: 'Weekly goal met: +{n} gold.',
+  },
   programme: {
     title: 'Programmes',
     mine: 'Your programme',
