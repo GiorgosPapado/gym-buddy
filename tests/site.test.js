@@ -33,6 +33,15 @@ test('site: pages exist, are accessible and keep DRAFT markers and placeholders'
   }
 });
 
+test('site: the legal pages have no open TODO; only the owner details stay as placeholders', () => {
+  const allowed = ['BUSINESS_NAME', 'BUSINESS_ADDRESS', 'CONTACT_EMAIL', 'DATE', 'LOG_RETENTION'];
+  for (const n of ['PRIVACY.md', 'TERMS.md']) {
+    const md = readFileSync(join(root, 'docs', 'legal-drafts', n), 'utf8');
+    assert.doesNotMatch(md, /TODO/, n);
+    for (const [, id] of md.matchAll(/<([A-Z_]+)>/g)) assert.ok(allowed.includes(id), `${n}: ${id}`);
+  }
+});
+
 test('site: no third-party requests, cookies or trackers', () => {
   for (const f of [...pages(site), join(site, 'assets', 'style.css')]) {
     const t = readFileSync(f, 'utf8');

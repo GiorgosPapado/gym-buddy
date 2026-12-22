@@ -42,8 +42,11 @@ test('a failed coach falls back to the default self once, then to no coach', () 
   assert.doesNotMatch(avatarErrorMessage('self'), /σκελετός/);
 });
 
+// The vendored MediaPipe library queues usage logs for a Google address; this policy is what stops them (see
+// public/vendor/mediapipe/PROVENANCE.md). The meta tag also covers the Android app, which has no _headers.
 test('CSP and manifest credentials', () => {
   const csp = "connect-src 'self' blob: data:";
+  assert.match(read('index.html'), /<meta http-equiv="Content-Security-Policy" content="connect-src 'self' blob: data:" \/>/);
   assert.ok(read('index.html').includes(csp));
   assert.ok(read('public/_headers').includes(csp));
   assert.match(read('index.html'), /rel="manifest"[^>]*crossorigin="use-credentials"/);
