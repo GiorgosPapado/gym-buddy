@@ -13,7 +13,7 @@ An exercise PWA. A 3D coach (three.js) demonstrates fitness, strength and mobili
 
 ## Commands
 - `npm run dev`: Vite dev server at http://localhost:5173 (exposed on the LAN with `--host`)
-- `npm test`: runs `node --test tests/`. The tests use **node:test, not vitest**, so do not run them with `npx vitest`.
+- `npm test`: runs `node --test`. The tests use **node:test, not vitest**, so do not run them with `npx vitest`.
 - `npm run build` / `npm run preview`
 
 ## Layout
