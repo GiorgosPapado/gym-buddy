@@ -1,6 +1,7 @@
 // Animations for src/data/exercises/other.js — see src/anim/index.js for the format.
 import * as THREE from 'three';
 import { normalizePose } from '../rig/pose.js';
+import { bakeKeys, flight, flowTrack, minJerk, mix, pulse, springContact } from './motion.js';
 
 const DEG = Math.PI / 180;
 const eulerQ = (d) => new THREE.Quaternion().setFromEuler(new THREE.Euler(d[0] * DEG, d[1] * DEG, d[2] * DEG, 'YXZ'));
@@ -290,53 +291,61 @@ export default {
   },
 
   // ---------------------------------------------------------------- jumping jacks
+  // Two hops per 1.1 s cycle: landing with the feet together at 0, landing wide at 0.5. The hips follow real physics:
+  // free fall in the air, a spring on the ground. The arms swing like pendulums and trail the legs slightly.
   'jumping-jacks': (C) => {
-    const { P, merge, dims, lens } = C;
-    const hx = dims.hipHalf;
-    const L = (lens.leg) * 0.994;
-    const ankleCache = {};
-    const ank = (h) => (ankleCache[h] ??= ankleAt(C, h));
-    // open: 0 closed .. 1 open; flex: 0 straight .. 1 landing absorb; hop: height of the feet above the floor
-    const mk = ({ open, flex, hop, heel, arms }) => {
-      const w = hx + 0.02 + open * 0.2;
-      const ay = ank(heel) + hop;
-      const dist = L * (1 - 0.075 * flex);
-      const jy = ay + Math.sqrt(dist * dist - (w - hx) ** 2);
-      const rot = [flex * 4, 0, 0];
-      const yaw = 8 + open * 14;
+    const { dims, lens } = C;
+    const hx = dims.hipHalf, L = lens.leg;
+    const duration = 1.1, half = duration / 2, AIR = 0.215, GROUND = half - AIR;
+    const HEELS = [0, 6, 12, 18, 24, 30, 36, 42, 48];
+    const ankles = HEELS.map((h) => ankleAt(C, h));
+    const ank = (h) => { const i = Math.min(HEELS.length - 2, Math.floor(h / 6)); return mix(ankles[i], ankles[i + 1], h / 6 - i); };
+    const heelFor = (y) => { let lo = 0, hi = 48; for (let i = 0; i < 20; i++) { const m = (lo + hi) / 2; if (ank(m) < y) lo = m; else hi = m; } return hi; };
+    const width = [hx + 0.02, hx + 0.22]; // ankle x: together, wide
+    const drop = (w, len) => Math.sqrt(len * len - (w - hx) ** 2); // hip joint above the ankle
+    const LAND = { heel: 20, len: 0.982 * L }, PUSH = { heel: 36, len: 0.994 * L };
+    const land = width.map((w) => ank(LAND.heel) + drop(w, LAND.len));
+    const push = width.map((w) => ank(PUSH.heel) + drop(w, PUSH.len));
+    const air = [flight(push[0], land[1], AIR), flight(push[1], land[0], AIR)]; // opening, closing
+    const ground = [
+      springContact(land[0], push[0], GROUND, air[1].vLanding, air[0].vTakeoff),
+      springContact(land[1], push[1], GROUND, air[0].vLanding, air[1].vTakeoff),
+    ];
+    const heelTrack = flowTrack([[0, LAND.heel], [0.32, 3], [0.58, 3], [1, PUSH.heel]]);
+    const poseAt = (u) => {
+      const h = u < 0.5 ? 0 : 1, t = (u - h * 0.5) * duration, onGround = t < GROUND;
+      const s = onGround ? t / GROUND : (t - GROUND) / AIR;
+      let jy, w, ay, heel, soft = 0;
+      if (onGround) {
+        w = width[h];
+        jy = ground[h](t);
+        ay = Math.max(ank(heelTrack(s)), jy - drop(w, PUSH.len)); // heels rise when the legs run out of length
+        heel = heelFor(ay);
+        soft = Math.sin(Math.PI * s) ** 2;
+      } else {
+        w = mix(width[h], width[1 - h], minJerk(s));
+        jy = air[h].at(t - GROUND);
+        ay = jy - drop(w, mix(PUSH.len, LAND.len, s) - 0.012 * L * pulse(s));
+        heel = mix(PUSH.heel, LAND.heel, minJerk(s)) + 8 * pulse(s);
+      }
+      const open = (w - width[0]) / (width[1] - width[0]);
+      // arms: one smooth swing up and down per cycle, bottoming out just after the landing
+      const ph = 2 * Math.PI * (u - 0.045), up = 0.5 - 0.5 * Math.cos(ph), speed = Math.sin(ph);
+      const rot = [1 + soft * 5, 1.2 * Math.sin(2 * Math.PI * u), 0];
       return {
-        root: { pos: hipsFor(C, [0, jy, 0], rot), rot },
+        root: { pos: hipsFor(C, [0, jy, -0.012 * soft], rot), rot },
         ground: false,
-        spine: [flex * 5, 0, 0],
-        head: [-flex * 4, 0, 0],
-        legL: { ik: [w, ay, 0], pole: [0.15 + open * 0.3, 0, 1], flat: true, heel, footYaw: yaw },
-        legR: { ik: [-w, ay, 0], pole: [-0.15 - open * 0.3, 0, 1], flat: true, heel, footYaw: yaw },
-        arms: { elev: 8 + arms * 150, plane: 88 + arms * 4, bend: 6 + (1 - arms) * 6, rot: 0, grip: 0.2, frame: 'parent' },
+        spine: [1 + soft * 6, 0, -1.5 * Math.sin(2 * Math.PI * u)],
+        head: [-1 - soft * 7, 0, 0],
+        legL: { ik: [w, ay, 0], pole: [0.15 + open * 0.3, 0, 1], flat: true, heel, footYaw: 8 + open * 14 },
+        legR: { ik: [-w, ay, 0], pole: [-0.15 - open * 0.3, 0, 1], flat: true, heel, footYaw: 8 + open * 14 },
+        // the elbows lead and the hands trail while the arms are fast
+        arms: { elev: 9 + 152 * up, plane: 86 - 6 * up, bend: 9 + 15 * speed * speed, wflex: -13 * speed, rot: 0, grip: 0.18, frame: 'parent', shrug: -2.5 * soft },
       };
     };
-    const closedLand = mk({ open: 0, flex: 0.9, hop: 0, heel: 4, arms: 0 });
-    const closedLand0 = mk({ open: 0, flex: 0.45, hop: 0, heel: 14, arms: 0 });
-    const openLand = mk({ open: 1, flex: 0.9, hop: 0, heel: 4, arms: 1 });
-    const openLand0 = mk({ open: 1, flex: 0.45, hop: 0, heel: 14, arms: 0.96 });
-    const toClosedAir = mk({ open: 0.15, flex: 0, hop: 0.07, heel: 38, arms: 0.2 });
-    const toOpenAir = mk({ open: 0.85, flex: 0, hop: 0.07, heel: 38, arms: 0.8 });
-    const push = (open, arms) => mk({ open, flex: 0.1, hop: 0, heel: 30, arms });
     return {
-      duration: 1.1,
-      view: 'front',
-      life: { sway: 0, swayRoll: 0, breath: 0.3, head: 0.2, shrug: 0.2 },
-      keys: [
-        { t: 0.0, pose: closedLand0, ease: 'out' },       // touchdown (balls of feet), arms down
-        { t: 0.06, pose: closedLand, ease: 'inOut' },     // absorb, heels kiss the floor
-        { t: 0.17, pose: push(0.2, 0.12), ease: 'in' },   // push-off
-        { t: 0.33, pose: toOpenAir, ease: 'inOut' },      // flight, legs and arms opening
-        { t: 0.47, pose: mk({ open: 1, flex: 0.1, hop: 0.01, heel: 30, arms: 0.98 }), ease: 'out' },
-        { t: 0.5, pose: openLand0, ease: 'out' },         // touchdown wide, arms overhead
-        { t: 0.56, pose: openLand, ease: 'inOut' },
-        { t: 0.67, pose: push(0.8, 0.88), ease: 'in' },
-        { t: 0.83, pose: toClosedAir, ease: 'inOut' },
-        { t: 0.97, pose: mk({ open: 0, flex: 0.1, hop: 0.01, heel: 30, arms: 0.02 }), ease: 'out' },
-      ],
+      duration, view: 'front', life: { sway: 0, swayRoll: 0, breath: 0.3, head: 0.2, shrug: 0.2 },
+      keys: bakeKeys(duration, poseAt, 60),
     };
   },
 

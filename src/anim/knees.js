@@ -7,6 +7,7 @@
 //  - probe() solves a spec and returns a bone-position getter, used to aim IK hands at the chest etc.
 import * as THREE from 'three';
 import { normalizePose, lerpPose } from '../rig/pose.js';
+import { bakeKeys, flowTrack, pulse, restTrack } from './motion.js';
 
 const DEG = Math.PI / 180;
 const sn = (d) => Math.sin(d * DEG);
@@ -197,35 +198,42 @@ export default {
   },
 
   // Alternating, rep = down 2 s, hold 1 s, up 2 s; cycle = left rep + right rep (10 s).
+  // The weight moves over the standing leg before the other foot leaves the floor, and every part has its own timing.
   'reverse-lunge': (C) => {
     const { dims: d, lens: { leg: L } } = C;
-    const w = d.hipHalf + 0.045;
+    const w = d.hipHalf + 0.045, pitch = 62;
     const { jy: jyB, jz: jzB } = lungeBottom(C);
-    const pitch = 62;
     const jyT = standJ(C, w);
-    const rz = rearBallZ(C, jzB * 0.5, jyT - 0.08, pitch, w, 0.97); // reachable when the toe lands, hips already travelling back
-    const stand = (side) => lunge(C, side, [0, jyT, 0], { z: 0 + 0.0, lift: 0, pitch: 0 }, { rot: 0 });
-    // keys of one rep in rep-time (0..1 of the 5 s rep); `step` = stepping leg side
-    const rep = (step) => {
-      const front = -step;
-      const k = (jz, jy, z, lift, p, rot = 3) => lunge(C, front, [0, jy, jz], { z, lift, pitch: p }, { rot });
-      const rest = k(0, jyT, 0 - 0.0, 0, 0, 0);
-      return [
-        [0.0, rest, 'inOut'],
-        [0.07, k(-0.02, jyT - 0.01, rz * 0.5, 0.12, 20), 'inOut'], // foot swings back
-        [0.17, k(jzB * 0.5, jyT - 0.08, rz, 0, pitch), 'inOut'], // toe touches down
-        [0.4, k(jzB, jyB, rz, 0, pitch, 5), 'inOut'], // bottom (2 s)
-        [0.6, k(jzB, jyB, rz, 0, pitch, 5), 'in'], // hold (1 s)
-        [0.78, k(jzB * 0.35, mix(jyB, jyT, 0.65), rz * 0.8, 0.0, 55, 3), 'out'], // push through the front heel
-        [0.9, k(-0.02, jyT - 0.01, rz * 0.4, 0.1, 18, 1), 'inOut'], // rear foot comes through
-        [1.0, rest, 'inOut'],
-      ];
+    const rz = rearBallZ(C, jzB * 0.5, jyT - 0.08, pitch, w, 0.96);
+    // tracks over one 5 s rep (u = 0..1): down until 0.4, hold until 0.6, up
+    const shift = restTrack([[0, 0], [0.085, 0.8], [0.17, 0.8], [0.38, 0.3], [0.6, 0.3], [0.72, 0.8], [0.88, 0.8], [1, 0]]);
+    const hipY = flowTrack([[0, jyT], [0.09, jyT - 0.012], [0.2, jyT - 0.1], [0.4, jyB], [0.6, jyB], [0.74, mix(jyB, jyT, 0.55)], [0.9, jyT - 0.008], [1, jyT]]);
+    const hipZ = flowTrack([[0, 0], [0.09, -0.008], [0.2, jzB * 0.48], [0.4, jzB], [0.6, jzB], [0.74, jzB * 0.45], [0.92, 0], [1, 0]]);
+    const footZ = restTrack([[0.07, 0], [0.2, rz], [0.71, rz], [0.93, 0]]);
+    const heelUp = flowTrack([[0, 0], [0.03, 0], [0.09, 30], [0.2, pitch], [0.6, pitch], [0.72, pitch + 6], [0.84, 24], [0.93, 0], [1, 0]]);
+    const lean = flowTrack([[0, 0], [0.1, 2], [0.4, 8], [0.6, 8], [0.68, 10], [0.92, 1.5], [1, 0]]);
+    const gaze = flowTrack([[0, 0], [0.16, 0.6], [0.42, 1], [0.62, 1], [0.95, 0], [1, 0]]);
+    const top = (z, x, lift, p, dx) => { // highest hip joint that a planted leg can reach
+      const ankleY = d.toeH - toeVec(C, p, 0).y + lift;
+      return ankleY + Math.sqrt(Math.max((0.994 * L) ** 2 - z * z - (x - dx) ** 2, 0.01));
     };
-    const keys = [];
-    for (const [half, step] of [[0, 1], [0.5, -1]]) {
-      for (const [u, pose, ease] of rep(step)) if (u < 1) keys.push({ t: half + u * 0.5, pose, ease });
-    }
-    return { duration: 10, view: 'side', life: { sway: 0, swayRoll: 0 }, keys };
+    const rep = (step, u) => {
+      const front = -step, x = front * w * shift(u), z = hipZ(u), fz = footZ(u), p = heelUp(u);
+      const lift = 0.055 * pulse((u - 0.07) / 0.13) + 0.045 * pulse((u - 0.71) / 0.22);
+      const ankleZ = fz + toeVec(C, 0, 0).z - toeVec(C, p, 0).z;
+      const y = Math.min(hipY(u), top(z, front * w, 0, 0, x + front * d.hipHalf), top(z - ankleZ, step * w, lift, p, x + step * d.hipHalf));
+      const deep = clamp((jyT - y) / (jyT - jyB), 0, 1), single = clamp((shift(u) - 0.3) / 0.5, 0, 1);
+      const pose = lunge(C, front, [x, y, z], { z: fz, lift, pitch: p }, { rot: lean(u) });
+      const rot = [lean(u), step * 3 * deep, front * 1.6 * single]; // the pelvis turns with the back leg and dips on its side
+      return {
+        ...pose,
+        root: { pos: rootAt(C, [x, y, z], rot), rot },
+        spine: [lean(u) * 0.45, front * 1.8 * single, -step * 3.5 * deep],
+        head: [-lean(u) * 0.9 + 5 * gaze(u), 0, 0],
+      };
+    };
+    const poseAt = (t) => (t < 0.5 ? rep(1, t * 2) : rep(-1, t * 2 - 1));
+    return { duration: 10, view: 'side', life: { sway: 0, swayRoll: 0 }, keys: bakeKeys(10, poseAt, 24) };
   },
 
   // Chest-held dumbbell. Down 3 s, hold 1 s, up 2 s.

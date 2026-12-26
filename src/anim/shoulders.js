@@ -1,6 +1,7 @@
 // Animations for src/data/exercises/shoulders.js — see src/anim/index.js for the format.
 import * as THREE from 'three';
 import { normalizePose } from '../rig/pose.js';
+import { bakeKeys, clamp01, minJerk, pulse, settle } from './motion.js';
 
 const DEG = Math.PI / 180;
 const eulerQ = (d) => new THREE.Quaternion().setFromEuler(new THREE.Euler(d[0] * DEG, d[1] * DEG, d[2] * DEG, 'YXZ'));
@@ -276,40 +277,53 @@ export default {
   },
 
   // Standing press: dumbbells from shoulder rack to overhead.
+  // The lift starts fast, slows through the hard middle and locks out; the lowered weights settle into the shoulders.
   'dumbbell-shoulder-press': (C) => {
     const { P, merge, lens } = C;
     const sh = shoulders(C);
-    const ua = lens.upperArm, fa = lens.foreArm;
-    const make = (side, s) => {
+    const ua = lens.upperArm, fa = lens.foreArm, duration = 5;
+    const path = (side, s) => {
       const S = sh[side];
       // rack: elbow in front of and below the shoulder (slightly out), forearm vertical, wrist over the elbow
       const elbow = S.clone().add(new THREE.Vector3(s * 0.4, -0.88, 0.3).normalize().multiplyScalar(ua));
       const rack = [elbow.x + s * 0.02, elbow.y + fa * 0.97, elbow.z - 0.02];
-      // mid-press: wrists stay in the frontal plane just outside the shoulder line, clear of the face
-      const mid = [S.x + s * 0.06, S.y + (ua + fa) * 0.55, S.z + 0.05];
-      const top = [S.x + s * 0.03, S.y + (ua + fa) * 0.965, S.z + 0.02];
-      // fingers up, palm forward -> the dumbbell bar stays horizontal (along X) the whole press
-      const hw = { handWorld: [[0, 1, 0.12], [0, 0, 1]], grip: 0.85 };
-      return {
-        rack: { ik: rack, pole: [s * 0.35, -1, 0.1], ...hw },
-        mid: { ik: mid, pole: [s * 0.45, -1, -0.05], ...hw },
-        top: { ik: top, pole: [s * 0.6, -0.3, -0.3], ...hw },
+      // mid-press: wrists stay just outside the shoulder line, clear of the face
+      const mid = [S.x + s * 0.075, S.y + (ua + fa) * 0.55, S.z + 0.055];
+      const top = [S.x + s * 0.03, S.y + (ua + fa) * 0.965, S.z + 0.01];
+      const poles = [[s * 0.35, -1, 0.1], [s * 0.45, -1, -0.05], [s * 0.6, -0.3, -0.3]];
+      const curve = (a, b, c, p) => a.map((v, i) => v * 2 * (p - 0.5) * (p - 1) + b[i] * 4 * p * (1 - p) + c[i] * 2 * p * (p - 0.5));
+      return (p, dy) => {
+        const ik = curve(rack, mid, top, p);
+        ik[1] += dy;
+        // fingers up, palm forward -> the dumbbell bar stays horizontal (along X) the whole press
+        return { ik, pole: curve(poles[0], poles[1], poles[2], p), handWorld: [[0, 1, 0.12], [0, 0, 1]], grip: 0.85 };
       };
     };
-    const l = make('L', 1), r = make('R', -1);
-    const pose = (k, extra) => merge(P.STAND, { armL: l[k], armR: r[k], ...extra });
-    const rackP = pose('rack', { head: [0, 0, 0] });
-    const midP = pose('mid', { head: [-1, 0, 0] });
-    const topP = pose('top', { head: [-3, 0, 0] });
+    const left = path('L', 1), right = path('R', -1);
+    // 0..1 height of the weights at time t (s): up 2 s, hold 1 s, down 1.75 s, settle
+    const height = (t) => {
+      if (t < 2) { const s = clamp01(t / 2); return minJerk(s) + 0.055 * Math.sin(2 * Math.PI * s) * Math.sin(Math.PI * s) ** 2; }
+      return t < 3 ? 1 : 1 - minJerk((t - 3) / 1.75);
+    };
+    const settled = (t) => settle(t - 4.62, 0.014, 2.4, 9) * (1 - minJerk((t - 4.85) / 0.15));
+    const lag = 0.035; // the weaker arm follows a moment later
+    const poseAt = (u) => {
+      const t = u * duration, p = height(t), q = height(Math.max(0, t - lag * pulse(u < 0.5 ? t / 2.1 : (t - 3) / 1.8)));
+      const drive = pulse(t / 1.5), effort = pulse((t - 0.3) / 1.6), dip = settled(t);
+      const stand = P.STAND.root.pos;
+      return merge(P.STAND, {
+        // the hips move back a little as the weights pass in front of the face, and the knees soften for the drive
+        root: { pos: [stand[0], stand[1] - 0.006 * drive + dip * 0.35, stand[2] - 0.012 * p - 0.008 * effort] },
+        ground: false,
+        spine: [-1.5 * p - 2 * effort, 0.5 * (p - q) * 10, 0],
+        head: [-2.5 * p - 3.5 * effort, 0, 0],
+        armL: { ...left(p, dip), shrug: 3 * p + 1.5 * effort }, armR: { ...right(q, dip), shrug: 3 * q + 1.5 * effort },
+      });
+    };
     return {
-      duration: 5, view: 'front', life: { sway: 0, swayRoll: 0 },
+      duration, view: 'front', life: { sway: 0, swayRoll: 0 },
       props: { dumbbells: { L: true, R: true, kg: 5 } },
-      keys: [
-        { t: 0, pose: rackP, ease: 'in' },
-        { t: 0.2, pose: midP, ease: 'out' },
-        { t: 0.4, pose: topP, ease: 'hold' },
-        { t: 0.6, pose: topP, ease: 'inOut' },
-      ],
+      keys: bakeKeys(duration, poseAt, 30),
     };
   },
 
