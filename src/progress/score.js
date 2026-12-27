@@ -47,6 +47,13 @@ export function workFrac(item, exercise = exerciseOf(item?.id), routineId) {
   return frac >= MIN_FRACTION ? frac : 0;
 }
 
+/** How many exercises of an entry were really worked on: any rep, or any seconds of a hold/timed one. Skipped ones do not count. */
+export const workedCount = (entry) => (Array.isArray(entry?.exercises) ? entry.exercises : []).filter((it) => {
+  const timed = (exerciseOf(it?.id)?.kind || 'reps') !== 'reps';
+  // Same legacy rule as workFrac: old entries recorded no hold time.
+  return timed ? !isNum(it.workSec) || it.workSec > 0 : it?.reps > 0;
+}).length;
+
 /** XP for a work fraction, before the daily cap. `factor` is the cap share (1 or 0.5). */
 export const xpFor = (exercise, frac, factor = 1) =>
   (frac >= MIN_FRACTION ? Math.round(BASE_XP * (DIFFICULTY[exercise?.level] ?? 1) * Math.min(1, frac) * factor) : 0);

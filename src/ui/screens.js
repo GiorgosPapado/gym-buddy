@@ -4,7 +4,7 @@ import { suggestToday, programmeStatus, quickRoutines } from '../habit/today.js'
 import { dailyStreak } from '../habit/streak.js';
 import { weekProgress, normalizeGoal, MIN_WEEKLY_GOAL, MAX_WEEKLY_GOAL } from '../habit/goals.js';
 import { badges } from '../habit/badges.js';
-import { levelOf, sessionCounts } from '../progress/score.js';
+import { levelOf, sessionCounts, workedCount } from '../progress/score.js';
 import { leagueStatus, nextTier } from '../progress/league.js';
 import { GOLD } from '../progress/ledger.js';
 import { HAIR_COLORS, OUTFIT_COLORS } from '../body/preset-catalog.js';
@@ -170,7 +170,7 @@ export function progressHtml({ D, history, habit, progress, wardrobe, now, tz })
     <h2 class="sec">${t('progress.levels')}</h2>${levels ? `<div class="list">${levels}</div>` : `<p class="muted">${t('progress.noLevels')}</p>`}
     <h2 class="sec">${t('progress.badges')}</h2><ul class="badges">${badges(history, now, tz).map((b) => `<li class="${b.earned ? 'on' : ''}"><span aria-hidden="true">${BADGE_ICONS[b.group]}</span><b>${t(`badge.${b.id}`)}</b><small>${b.earned ? t('progress.earned') : `${Math.min(b.value, b.target)}/${b.target}`}</small></li>`).join('')}</ul>
     <h2 class="sec">${t('progress.history')}</h2>
-    <div class="list">${history.length ? history.map((x) => `<div class="card"><div class="row"><h3>${esc(historyName(D, x))}</h3><span class="muted">${fmtTime(x.durationSec)}</span></div><p class="muted">${esc(t('history.entry', { date: fmtDate(new Date(x.date), DATE_OPTS), exercises: x.exercises?.length || 0, reps: x.totalReps || 0 }))}</p></div>`).join('') : `<p class="empty">${t('history.empty')}</p>`}</div>`;
+    <div class="list">${history.length ? history.map((x) => `<div class="card"><div class="row"><h3>${esc(historyName(D, x))}</h3><span class="muted">${fmtTime(x.durationSec)}</span></div><p class="muted">${esc(t('history.entry', { date: fmtDate(new Date(x.date), DATE_OPTS), exercises: workedCount(x), reps: x.totalReps || 0 }))}</p></div>`).join('') : `<p class="empty">${t('history.empty')}</p>`}</div>`;
 }
 
 /** Body of the programme screen (without the header). Returns null for an unknown id. */

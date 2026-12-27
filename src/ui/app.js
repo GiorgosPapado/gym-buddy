@@ -11,6 +11,7 @@ import { t, setLocale, getLocale, fmtDate, isBeta } from '../i18n/index.js';
 import { LOCALES } from '../i18n/locales.js';
 import { getItem } from '../cosmetics/catalogue.js';
 import { applyReminder, canNotify, normalizeReminder, reminderIcs } from '../habit/reminders.js';
+import { workedCount } from '../progress/score.js';
 
 const LEVEL_IDS = ['beginner', 'intermediate', 'advanced'];
 const levelName = (k) => (LEVEL_IDS.includes(k) ? t(`level.${k}`) : '');
@@ -418,7 +419,7 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
         const s = summarize(st);
         sideEl.textContent = '';
         main.innerHTML = `<div class="finish"><div class="trophy" aria-hidden="true">🏆</div><h1>${t('workout.great')}</h1><p class="muted">${t('workout.done')}</p>${session?.run > 1 && S.countsForProgramme({ ...s, routineId: routine.id }) ? `<p class="hint">${t('programme.repeatHint')}</p>` : ''}${routine && !S.countsForProgramme({ ...s, routineId: routine.id }) ? `<p class="hint">${t('workout.notCounted')}</p>` : ''}
-          <div class="stats"><div><b>${fmtTime(s.durationSec)}</b><span>${t('workout.duration')}</span></div><div><b>${s.exercises.length}</b><span>${t('workout.exercises')}</span></div><div><b>${s.totalReps}</b><span>${t('workout.reps')}</span></div></div>
+          <div class="stats"><div><b>${fmtTime(s.durationSec)}</b><span>${t('workout.duration')}</span></div><div><b>${workedCount(s)}</b><span>${t('workout.exercises')}</span></div><div><b>${s.totalReps}</b><span>${t('workout.reps')}</span></div></div>
           <a class="btn primary big" href="#/">${t('workout.end')}</a><a class="btn" href="#/progress">${t('workout.history')}</a></div>`;
         return;
       }
@@ -569,7 +570,7 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
         <label class="set col"><span>${t('settings.rate')} <b id="s-ratev">${settings.voiceRate}×</b></span><input type="range" id="s-rate" min="0.6" max="1.4" step="0.1" value="${settings.voiceRate}"></label>
         <button class="btn" id="s-test">${t('settings.test')}</button>
         <p class="muted" id="s-testres" role="status"></p>
-        <p class="hint" id="s-voicehelp" ${voice.isNative() ? '' : 'hidden'}>${voiceHelp()}</p></section>
+        <p class="hint" id="s-voicehelp" hidden>${voiceHelp()}</p></section>
       ${reminderBlock()}
       <section class="blk"><h2>${safetyText.SAFETY_TITLE}</h2><p class="hint">${safetyText.SAFETY_NOTICE}</p></section>
       <section class="blk"><h2>${t('settings.coach')}</h2><div class="seg wide wrap" role="group" aria-label="${t('settings.avatarAria')}">${AVATAR_IDS.map((k) => `<button data-av="${k}" class="${settings.avatar === k ? 'on' : ''}">${t(`avatar.${k}`)}</button>`).join('')}</div>
@@ -590,7 +591,7 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
       const r = await voice.testSpeak(T.setIntro({ set: 1, sets: 3, kind: 'reps', reps: 12 }) + ' ' + [3, 2, 1].map(T.numberWord).join(', ') + ', ' + T.goText());
       if (!res.isConnected) return;
       res.textContent = T.voiceTestText(r);
-      if (!r.ok) $(view, '#s-voicehelp').hidden = false;
+      $(view, '#s-voicehelp').hidden = !!r.ok;
     });
     const sel = $(view, '#s-voicesel');
     const fillVoices = (vs) => {
@@ -600,6 +601,7 @@ export function mountApp(rootEl, { viewer, data: injected } = {}) {
       const list = sorted.filter((v) => v.voiceURI && voice.isLangVoice(v)); // the entry without an id is the automatic choice
       sel.innerHTML = `<option value="">${t('voice.auto', { language: langName() })}</option>` + list.map((v) => `<option value="${esc(v.voiceURI)}" ${v.voiceURI === settings.voiceURI ? 'selected' : ''}>${esc(native ? v.name : `${v.name} (${v.lang})`)}</option>`).join('');
       $(view, '#s-hint').hidden = voice.hasVoice() || vs.some(voice.isLangVoice);
+      if (native) $(view, '#s-voicehelp').hidden = voice.hasVoice();
       sel.closest('label').hidden = !list.length;
     };
     voice.listVoices(fillVoices);
